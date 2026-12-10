@@ -125,7 +125,7 @@ import {
   CHECKLIST_SNAPSHOT_MARKER,
 } from "./harness-inject";
 import { announcesNextStep } from "./next-step";
-import { sitePluginGuidance } from "../site-plugins";
+import { sitePluginGuidance, sitePluginTools } from "../site-plugins";
 import {
   autoCompactPct as compactThresholdPct,
   compactConversation,
@@ -166,6 +166,9 @@ import { activeOverlay } from "../self-harness/overlay";
 import {
   mineLessons,
   consolidate as consolidateMemory,
+  loadLedger,
+  rememberRuleSightings,
+  ruleLessonsBlock,
   loadDecisionMemoryAtStart,
   decisionBriefBlock,
   buildDecisionRetainText,
@@ -289,6 +292,10 @@ export interface ISessionConfig {
   /** Extra opinionated guidance appended to the system prompt (e.g. a scaffold's
    *  conventions: "this is a web app, the entry is app.ts…"). */
   guidance?: string;
+  /** The "rules past sessions tripped most" block for the build prompt.
+   *  Resolved from `~/.tsforge/rule-lessons.json` at create when omitted;
+   *  pass "" to suppress it. */
+  ruleLessons?: string;
   /** The model's context window (tokens). When set, the session auto-compacts
    *  before a send once the held context exceeds `autoCompactAt` of it. 0/unset
    *  disables auto-compaction. */
@@ -558,20 +565,11 @@ const PLAN_MODE_NOTE =
 /** Sent when the user approves a plan-mode plan — the plan itself is already the
  *  latest assistant message, so anchor it instead of re-pasting it. */
 export const PLAN_APPROVED_NOTE =
-  "Your plan is APPROVED — saved as this session's checklist under " +
-  ".tsforge/worklist/plans/<id>.json (bound via activePlanId). Plan mode is off; " +
-  "task_list / task_focus / task_complete / task_uncomplete / task_add / " +
-  "task_update are available. The plan is a living checklist: when you or the " +
-  "human discover work the approved plan missed, call task_add (optional " +
-  "parent_id to nest); when an item's title/detail/files/verify is wrong, call " +
-  "task_update; when done work needs redoing, task_uncomplete then continue. " +
-  "Do not keep discovered work only in chat — put it on the checklist. " +
-  "With a code gate, task_complete RUNS THE GATE and only marks done when " +
-  "green — never invent done, never mark an item complete while the gate is " +
-  "red; finishing requires BOTH gate green AND every checklist item done. With " +
-  "no code gate (research/notes work) it just records the item. Walk items in plan order " +
-  "(vertical slices in the order approved). Implement now: task_focus the first " +
-  "open item, then emit the tool calls. Do not re-explore or restate the plan.";
+  "Your plan is APPROVED and saved as this session's checklist. Plan mode is " +
+  "off and the write and task_* tools are now offered; the checklist rules are " +
+  "in your system prompt under `## Active plan rules`. Walk the items in the " +
+  "order approved. Implement now: task_focus the first open item, then emit " +
+  "the tool calls. Do not re-explore or restate the plan.";
 
 /** Shared with `isChecklistSnapshot` so the writer and the detector cannot drift. */
 const CHECKLIST_CONTRACT_MARKER = CHECKLIST_SNAPSHOT_MARKER;
@@ -764,11 +762,19 @@ const CONTINUE_NUDGE =
   "no prose. If the work is truly finished, say so plainly in one line instead.";
 
 /** Pushed on a read-only spin in a BUILD (gated) session — demand a concrete edit. */
-const READONLY_RESTEER_BUILD =
-  "STOP READING. You already have enough context — further survey reads will be rejected. " +
-  "Your ONLY allowed tools now are create / edit / edit_lines / check. Call `check` if you " +
-  "need the current gate errors, then emit ONE write with real file contents. Do not call " +
-  "read, run, or search.";
+export function readonlyResteerBuild(checkOffered: boolean): string {
+  // Name `check` only when this session actually offers it: telling the model
+  // to call a tool it was never given sends it straight into another wasted turn.
+  const allowed = checkOffered
+    ? "create / edit / edit_lines / check. Call `check` if you need the current gate errors, then"
+    : "create / edit / edit_lines. The gate errors you were last given are still the ones to fix — now";
+
+  return (
+    "STOP READING. You already have enough context — further survey reads will be rejected. " +
+    `Your ONLY allowed tools now are ${allowed} emit ONE write with real file contents. ` +
+    "Do not call read or run."
+  );
+}
 
 /** Pushed on a read-only spin in a CONVERSATIONAL (no-gate) session — demand an
  *  answer (there is nothing to edit, so the failure is never wrapping up). */
@@ -983,8 +989,47 @@ export function promptHead(
   const conv = conventionsOffered(cfg)
     ? `${cfg.conventions?.buildGuides() ?? ""}\n\n`
     : "";
+  // Which gate rules earlier sessions tripped most (resolved once, at create).
+  const lessons =
+    cfg.ruleLessons !== undefined && cfg.ruleLessons.length > 0
+      ? `${cfg.ruleLessons}\n\n`
+      : "";
 
-  return `${base}\n\n${tdd}${conv}`;
+  return `${base}\n\n${tdd}${conv}${lessons}`;
+}
+
+/**
+ * Resolve the rule-lessons block for a BUILD session: fold this project's own
+ * ledger into the user-level one (so merely opening an old project contributes
+ * what it learned), then name the rules that recur. Chat sessions skip it — the
+ * block is about the gate. A caller-supplied value (tests, hosts) wins.
+ * Never throws: lessons are supplementary.
+ */
+async function withRuleLessons(cfg: ISessionConfig): Promise<ISessionConfig> {
+  if (
+    cfg.ruleLessons !== undefined ||
+    cfg.executionMode !== DRIVE_MODE ||
+    !flags.ruleLessons()
+  ) {
+    return cfg;
+  }
+
+  try {
+    const project = await loadLedger(cfg.cwd);
+    const ledger = await rememberRuleSightings(
+      project.entries.map((e) => ({
+        rule: e.rule,
+        session: e.source,
+        seen: e.lastSeen,
+      }))
+    );
+
+    return { ...cfg, ruleLessons: ruleLessonsBlock(ledger, Date.now()) };
+  } catch (err) {
+    trace("session.rule-lessons", err);
+
+    return cfg;
+  }
 }
 
 /** The prompt mode a new session starts in: build mode only when it is a
@@ -1119,6 +1164,28 @@ function maxChecklistRevision(history: readonly IChatMessage[]): number {
 
   return max;
 }
+
+/** Marker of the one-line note that stands in for the research playbook. */
+export const RESEARCH_DEFERRED_MARKER = "## Research tools";
+
+const RESEARCH_DEFERRED_NOTE = `${RESEARCH_DEFERRED_MARKER}
+For research, start with \`web_search\` or \`web_fetch\`. The dedicated readers for whole Hacker News and Stack Exchange discussions are added to your tools after that first call.`;
+
+const NO_DEFERRED_TOOLS: ReadonlySet<string> = new Set();
+
+/** Research-only tools: useless until the session is actually researching.
+ *  The general web tools (\`web_search\`, \`web_fetch\`, \`web_browse\`,
+ *  \`package_*\`) are NOT here — a coding session uses them for one-off
+ *  lookups and the prompt names them — and neither are \`note\` / \`append\`. */
+const DEFERRED_RESEARCH_TOOLS: ReadonlySet<string> = new Set(
+  sitePluginTools({ web: true }).map((t) => t.function.name)
+);
+
+/** Calling one of these is what marks a session as researching. */
+const RESEARCH_TRIGGER_TOOLS: ReadonlySet<string> = new Set([
+  TOOL_NAME.webSearch,
+  TOOL_NAME.webFetch,
+]);
 
 /** Stable prefix of the delegation block — the sentinel `setDelegation` checks to
  *  stay idempotent across resumed/rebuilt sessions (so the prompt can't grow). */
@@ -1696,7 +1763,7 @@ export class Session {
 
   /** Build a session (async because it spins up the TS LanguageService). */
   static async create(rawCfg: ISessionConfig): Promise<Session> {
-    const cfg = withDefaultHouseConventions(rawCfg);
+    const cfg = await withRuleLessons(withDefaultHouseConventions(rawCfg));
     const task: ITask = {
       id: SESSION_ID,
       accept: cfg.accept ?? "",
@@ -2882,11 +2949,118 @@ export class Session {
       return;
     }
 
+    // Deferred: say only that the readers exist and how they arrive. A session
+    // that already researched (resumed, or the bridge is on) keeps its guidance.
+    if (flags.deferResearchTools() && !this.researchLoaded()) {
+      this.guideOnce(RESEARCH_DEFERRED_MARKER, RESEARCH_DEFERRED_NOTE);
+
+      return;
+    }
+
+    this.loadResearchGuidance();
+  }
+
+  private loadResearchGuidance(): void {
+    const system = this.ctx.messages[0];
+
+    // The stand-in note says the readers are still to come; once they are
+    // here it is false, so it leaves as the playbook arrives.
+    if (system?.role === "system") {
+      system.content = system.content.replace(
+        `\n\n${RESEARCH_DEFERRED_NOTE}`,
+        ""
+      );
+    }
+
     this.guideOnce(SOURCES_MARKER, SOURCES_GUIDANCE);
 
     for (const g of sitePluginGuidance({ web: true })) {
       this.guideOnce(g.marker, g.text);
     }
+  }
+
+  /** Deciding what to build (plan mode, greenfield discovery) — the phase
+   *  that thinks even when the session default is thinking-off. */
+  private isPlanning(): boolean {
+    return (this.planMode || this.greenfieldMode) && flags.planThinking();
+  }
+
+  /** Latched once the session is known to research, so the per-request check
+   *  does not rescan the transcript. */
+  private researchSeen = false;
+
+  /**
+   * Whether this session researches. Two records, either is enough:
+   *  - the playbook in the system prompt (written on load, and by the Chrome
+   *    bridge) — it survives compaction;
+   *  - a web call in the transcript — it survives a resume that REBUILDS the
+   *    system prompt, which drops every appended block and re-ensures them.
+   *    Without it a resumed research session lost its readers.
+   */
+  private researchLoaded(): boolean {
+    if (this.researchSeen) {
+      return true;
+    }
+
+    this.researchSeen =
+      this.hasResearchPlaybook() ||
+      this.ctx.messages.some(
+        (m) =>
+          m.role === "assistant" &&
+          (m.toolCalls ?? []).some(
+            (c) =>
+              RESEARCH_TRIGGER_TOOLS.has(c.name) ||
+              DEFERRED_RESEARCH_TOOLS.has(c.name)
+          )
+      );
+
+    return this.researchSeen;
+  }
+
+  /**
+   * Tool names held back from this request: the research-only readers, until
+   * the session first searches. They stay in `this.tools` — this only filters
+   * what is advertised, so loading them later is a flag flip, not a rebuild.
+   */
+  private deferredResearchTools(): ReadonlySet<string> {
+    if (
+      !flags.webTools() ||
+      !flags.deferResearchTools() ||
+      this.researchLoaded()
+    ) {
+      return NO_DEFERRED_TOOLS;
+    }
+
+    return DEFERRED_RESEARCH_TOOLS;
+  }
+
+  /**
+   * The model just searched or fetched the web: it is researching. Offer the
+   * site readers and their playbook from the next request on. Search results
+   * name the reader that suits each hit (`→ hn_thread`), so the tool it is
+   * pointed at exists by the time it can act on the pointer.
+   */
+  private loadResearchToolsIfUsed(calls: readonly { name: string }[]): void {
+    if (
+      !flags.webTools() ||
+      !calls.some((c) => RESEARCH_TRIGGER_TOOLS.has(c.name))
+    ) {
+      return;
+    }
+
+    this.researchSeen = true;
+
+    // Keyed on the PLAYBOOK, not on researchLoaded(): the call that triggers
+    // this is already in the transcript, so that check is true by now.
+    if (!this.hasResearchPlaybook()) {
+      this.loadResearchGuidance();
+    }
+  }
+
+  private hasResearchPlaybook(): boolean {
+    const system = this.ctx.messages[0];
+
+    return system?.role === "system" && system.content.includes(SOURCES_MARKER);
   }
 
   /** Turn the Chrome bridge on mid-session (the /config toggle). */
@@ -3143,6 +3317,7 @@ export class Session {
     const enableThinking = selectThinking({
       forceNoThinking,
       repairing: this.repairing,
+      planning: this.isPlanning(),
       activeThinking: this.activeThinking,
       configured: this.cfg.enableThinking,
     });
@@ -3159,7 +3334,8 @@ export class Session {
       ),
       activeOverlay()?.toolOverrides ?? [],
       this.activePlanId !== null && this.activePlanId.length > 0,
-      this.greenfieldMode
+      this.greenfieldMode,
+      this.deferredResearchTools()
     );
 
     // An auto gate waiting for code, or a gate the user cleared: the gate-only
@@ -3620,6 +3796,8 @@ export class Session {
     // `edited` stays cumulative for the gate-confirm decision.
     const progressed = await runToolCalls(res.toolCalls, ctx, state);
     const edited = progressed || acc.edited;
+
+    this.loadResearchToolsIfUsed(res.toolCalls);
 
     emitTiming(report, SESSION_ID, turn, turnStart, sendStart);
 
@@ -4577,7 +4755,7 @@ export class Session {
     this.ctx.messages.push({
       role: "user",
       content: this.hasGate
-        ? READONLY_RESTEER_BUILD + gateNote
+        ? readonlyResteerBuild(isOfferCheckActive(this.cfg)) + gateNote
         : READONLY_RESTEER_ANSWER,
     });
 

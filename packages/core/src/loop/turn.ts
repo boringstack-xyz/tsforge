@@ -540,7 +540,7 @@ export function toolsFor(
 export const NO_TOOL_CALL_NUDGE =
   "You replied with text but called no tool. Writing code or a plan in your " +
   "message does NOT change any file. Don't describe the next step — emit the " +
-  "actual tool call now (create/edit to change a file, read/search to inspect one).";
+  "actual tool call now (create/edit to change a file, read to inspect one).";
 
 /** A build turn ended with the model writing whole files INTO its chat message
  *  (fenced code blocks) instead of calling `create` — the narrate-instead-of-build

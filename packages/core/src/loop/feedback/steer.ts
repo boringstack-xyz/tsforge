@@ -234,8 +234,8 @@ export function buildSteerMessage(
 
     return (
       `${header}\nStop guessing and INVESTIGATE. Use your tools: read the FULL ` +
-      `failing file and the files it imports; search the codebase for how this exact ` +
-      `pattern is done in code that ALREADY passes and copy that;${web} then report ` +
+      `failing file and the files it imports; find how this exact pattern is done ` +
+      `in code that ALREADY passes and copy that;${web} then report ` +
       `the real root cause and fix it.${ref}`
     );
   }

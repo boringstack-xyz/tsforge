@@ -44,15 +44,21 @@ export interface IExpertOutcome {
  *  content, or null if it can't/won't help. Injected for testability. */
 export type ExpertAsk = (req: IExpertRequest) => Promise<string | null>;
 
-const EXPERT_SYSTEM =
+/**
+ * Stack-neutral on purpose. This used to name one starter's layout ("`bun:test`
+ * for `apps/api`, `vitest` for `apps/ui`") and its React rules, which is noise —
+ * or wrong — in every other project. The gate error in the request already
+ * names the rule that failed; what the expert needs beyond that is the two
+ * always-on bans and the instruction to leave everything else alone.
+ */
+export const EXPERT_SYSTEM =
   "You are a senior TypeScript engineer called in to unblock an automated agent " +
   "that is STUCK on one file — it keeps failing the same gate check. Return the " +
-  "corrected file and nothing else. Obey the project's strict rules: no `as` type " +
-  "casts (narrow with a type guard), no `!` non-null assertions, no inline " +
-  "types/constants/helpers in a component file, no computation inside JSX. Change " +
-  "ONLY what the error requires — do NOT rewrite imports, swap libraries, or change " +
-  "the test runner: keep whatever the file already imports (this stack uses " +
-  "`bun:test` for `apps/api`, `vitest` for `apps/ui` — never switch one for the other).";
+  "corrected file and nothing else. The gate is strict: no `as` type casts " +
+  "(narrow with a type guard), no `!` non-null assertions, no `any`; beyond " +
+  "that, satisfy the exact rule named in the error. Change ONLY what the error " +
+  "requires — keep the file's imports, its libraries and its test runner exactly " +
+  "as they are; never swap one framework or runner for another.";
 
 /** The scoped fix request. Pure — unit-tested. */
 export function buildFixPrompt(req: IExpertRequest): string {

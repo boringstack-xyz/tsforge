@@ -99,7 +99,7 @@ describe("buildSteerMessage escalation", () => {
     const msg = buildSteerMessage(2, errors, "same error", true);
 
     expect(msg).toContain("INVESTIGATE");
-    expect(msg).toContain("search the codebase");
+    expect(msg).toContain("ALREADY passes");
     // The known-good pattern is still offered as a reference when it fits.
     expect(msg).toContain("no-jsx-computation");
     expect(msg).toContain("TYPE GUARD");
@@ -116,7 +116,7 @@ describe("buildSteerMessage escalation", () => {
     const msg = buildSteerMessage(2, [err("some-unknown-rule")], "stuck");
 
     expect(msg).toContain("INVESTIGATE");
-    expect(msg).toContain("search the codebase");
+    expect(msg).toContain("ALREADY passes");
   });
 
   test("level 3 changes strategy: invert, rewrite, one error, then expert", () => {

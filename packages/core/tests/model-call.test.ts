@@ -33,6 +33,42 @@ describe("selectThinking", () => {
     ).toBe(true);
   });
 
+  test("planning thinks even though the session default is thinking-off", () => {
+    expect(
+      selectThinking({
+        forceNoThinking: false,
+        repairing: false,
+        planning: true,
+        activeThinking: undefined,
+        configured: false,
+      })
+    ).toBe(true);
+  });
+
+  test("planning respects an explicit per-send thinking-off", () => {
+    expect(
+      selectThinking({
+        forceNoThinking: false,
+        repairing: false,
+        planning: true,
+        activeThinking: false,
+        configured: true,
+      })
+    ).toBe(false);
+  });
+
+  test("a forced tool turn stays thinking-off while planning", () => {
+    expect(
+      selectThinking({
+        forceNoThinking: true,
+        repairing: false,
+        planning: true,
+        activeThinking: undefined,
+        configured: undefined,
+      })
+    ).toBe(false);
+  });
+
   test("otherwise the per-send override beats the config", () => {
     expect(
       selectThinking({
