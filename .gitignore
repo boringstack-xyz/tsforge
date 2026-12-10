@@ -6,6 +6,9 @@ dist/
 # corpus seeds, so `eval:sweep` has a versioned set of tasks to run against.
 evals/*
 !evals/corpus/
+# …and the release baselines: one small JSON per version, compared release to
+# release (bun run eval:release).
+!evals/baselines/
 *.log
 .DS_Store
 .env

@@ -7,11 +7,11 @@ Compare feature settings across benchmark runs before changing a default. The sw
 
 ## Sweepable dimensions
 
-| Dimension | On → | Off → |
-| --- | --- | --- |
-| `git` | `git_context` available | `TSFORGE_NO_GIT_TOOL=1` |
-| `script` | `script` tool available | `TSFORGE_NO_SCRIPT=1` |
-| `web` | web research tools available (`TSFORGE_WEB=1`) | off |
+| Dimension | On →                                           | Off →                   |
+| --------- | ---------------------------------------------- | ----------------------- |
+| `git`     | `git_context` available                        | `TSFORGE_NO_GIT_TOOL=1` |
+| `script`  | `script` tool available                        | `TSFORGE_NO_SCRIPT=1`   |
+| `web`     | web research tools available (`TSFORGE_WEB=1`) | off                     |
 
 Core uplifts ([TTSR](/uplift/ttsr/), [hashline](/uplift/hashline/), [write diagnostics](/uplift/write-diagnostics/)) are always on and no longer sweepable. They landed as defaults from earlier sweeps. Full flag reference: [Environment variables](/reference/flags/).
 
@@ -80,9 +80,23 @@ The `git` dimension toggles `git_context` (on → available; off → `TSFORGE_NO
 
 Each run directory contains `run.log` (human transcript) and `result.json` (structured metrics + feature flags). A sweep also writes `evals/runs/sweep-<seed>-<ts>.json` with every run record.
 
+## Release baseline
+
+A sweep answers "does feature X help?" on one seed. `bun run eval:release` answers "is this release better or worse than the last one?": it runs a fixed seed set (`math`, `slugify`, `checkout`, `auth`, `query`, `fix-regression`) three times each at temperature 0 on the active model, writes `evals/baselines/<version>--<model>.json`, and prints a comparison with the highest earlier version recorded for the same model.
+
+```bash
+bun run eval:release                      # 18 runs on the active model
+TSFORGE_REPEATS=5 bun run eval:release    # tighter intervals
+TSFORGE_RELEASE_STRICT=1 bun run eval:release   # exit 1 on a significant regression
+```
+
+Each seed gets a verdict from its pass rate. `REGRESSED` and `improved` mean the change clears the same 95% bar the sweep report uses; `lower` and `higher` mean it moved but within what that many runs produce by chance. Three runs a seed can only show a large change, so the `all` row, which pools every seed, is the one that catches a broad slide no single seed can prove. Baselines measured on a different model or temperature are shown side by side but never called a regression.
+
+Baseline files are committed: they are the record a later release is compared against.
+
 ## Statistical report
 
-`bun run eval:report` turns a sweep's JSON into a Markdown table: per-variant pass rate with a **95% Wilson confidence interval**, average cycles/ms/quality, **turns-to-green (T2G)** (the average turns *passed* runs took to go green, the loop-efficiency signal), and when you name a baseline, a **two-proportion z-test** of each variant's pass-rate difference (a `*` marks p < 0.05).
+`bun run eval:report` turns a sweep's JSON into a Markdown table: per-variant pass rate with a **95% Wilson confidence interval**, average cycles/ms/quality, **turns-to-green (T2G)** (the average turns _passed_ runs took to go green, the loop-efficiency signal), and when you name a baseline, a **two-proportion z-test** of each variant's pass-rate difference (a `*` marks p < 0.05).
 
 ```bash
 # newest sweep under evals/runs, comparing every variant to the all-off baseline
@@ -105,7 +119,7 @@ Wilson intervals (not naive ±) keep the bounds sane at small N, and the z-test 
 
 ### Why runs failed
 
-Pass rate tells you *how often* a variant failed; the **failure breakdown** tells you *why*. Below the table, the report tallies each failed run by a structured failure class:
+Pass rate tells you _how often_ a variant failed; the **failure breakdown** tells you _why_. Below the table, the report tallies each failed run by a structured failure class:
 
 ```
 ### Failure breakdown
@@ -125,14 +139,14 @@ bun run eval:benchmark evals/checkout-*
 
 Output table compares runs on:
 
-| Metric | Meaning |
-| --- | --- |
-| `edit` / `edit_lines` calls | tool usage and success rate |
-| Stale-anchor recovery | hashline 3-way merge attempts |
-| Mean tool-args bytes | token-cost proxy |
-| Gate failures | red turns before green |
-| Turns to green | loop efficiency |
-| Pass rate + quality | overall outcome |
+| Metric                      | Meaning                       |
+| --------------------------- | ----------------------------- |
+| `edit` / `edit_lines` calls | tool usage and success rate   |
+| Stale-anchor recovery       | hashline 3-way merge attempts |
+| Mean tool-args bytes        | token-cost proxy              |
+| Gate failures               | red turns before green        |
+| Turns to green              | loop efficiency               |
+| Pass rate + quality         | overall outcome               |
 
 ### JSON export
 
@@ -167,16 +181,16 @@ Each run directory contains:
 
 `bun run eval:benchmark` parses these patterns:
 
-| Pattern | Meaning |
-| --- | --- |
-| `✎ edit` | standard edit tool |
-| `edit_lines` | hashline edit tool |
-| `edit_lines ... REJECTED` | stale-anchor or parse failure |
-| `edit ... REJECTED` | out-of-scope or size rejection |
-| `snapshot merge` | stale-anchor recovery (3-way merge) |
-| `turn N: red (K errors)` | gate failure |
-| `· turn N: GREEN` | gate passed |
-| `turn N: asking model` | turn count |
+| Pattern                   | Meaning                             |
+| ------------------------- | ----------------------------------- |
+| `✎ edit`                  | standard edit tool                  |
+| `edit_lines`              | hashline edit tool                  |
+| `edit_lines ... REJECTED` | stale-anchor or parse failure       |
+| `edit ... REJECTED`       | out-of-scope or size rejection      |
+| `snapshot merge`          | stale-anchor recovery (3-way merge) |
+| `turn N: red (K errors)`  | gate failure                        |
+| `· turn N: GREEN`         | gate passed                         |
+| `turn N: asking model`    | turn count                          |
 
 ## How to read results
 

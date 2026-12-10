@@ -32,3 +32,16 @@ export {
   type ISweepReport,
   type IVariantReport,
 } from "./report";
+export {
+  RELEASE_SEEDS,
+  baselineFileName,
+  buildBaseline,
+  compareBaselines,
+  compareVersions,
+  hasRegression,
+  parseBaseline,
+  previousBaseline,
+  renderBaseline,
+  renderComparison,
+  sweepRecords,
+} from "./baseline";
