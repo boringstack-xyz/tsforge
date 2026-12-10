@@ -9,7 +9,7 @@
         "@tailwindcss/vite": "^4.3.3",
         "astro": "^7.4.7",
         "mermaid": "^12.0.0",
-        "sharp": "^0.35.5",
+        "sharp": "^0.35.6",
         "smol-toml": "^1.7.1",
         "tailwindcss": "^4.3.3",
         "wrangler": "^4.131.2",
@@ -62,7 +62,7 @@
         "react-dom": "19.2.8",
         "reading-time": "1.5.0",
         "remark-gfm": "4.0.1",
-        "sharp": "0.35.5",
+        "sharp": "0.35.6",
         "tailwindcss": "4.3.3",
       },
       "devDependencies": {
