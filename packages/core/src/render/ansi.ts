@@ -1,4 +1,4 @@
-import type { IRenderOptions, IStatusInfo } from "./render.types";
+import type { IRenderOptions, IStatusInfo, ITableLayout } from "./render.types";
 import type { ILoopEvent } from "../loop";
 import {
   isEphemeralUserInject,
@@ -398,6 +398,30 @@ export function agentCardBody(
   return `${rail.feed(text)}${rail.flush()}`.replace(/\n$/, "");
 }
 
+/**
+ * Where a markdown table goes: the pane draws it itself (`reflow`); a terminal
+ * card gets it fitted between the card's rails; a plain log, which has no
+ * width, gets it at its natural size.
+ */
+export function tableLayoutFor(opts: IRenderOptions): ITableLayout {
+  if (opts.reflow === true) {
+    return { width: Number.POSITIVE_INFINITY, reflow: true };
+  }
+
+  const columns =
+    opts.columns ?? (opts.color === false ? undefined : process.stdout.columns);
+
+  if (columns === undefined || columns <= 0) {
+    return { width: Number.POSITIVE_INFINITY, reflow: false };
+  }
+
+  // Mirror the card's left pad on the right, like wrapped text does.
+  return {
+    width: Math.max(20, agentRailInnerCols(columns) - ROLE_INNER_PAD),
+    reflow: false,
+  };
+}
+
 export function renderMessage(
   message: IChatMessage,
   opts: IRenderOptions = {}
@@ -425,7 +449,7 @@ export function renderMessage(
   const parts: string[] = [];
 
   if (message.content.length > 0) {
-    parts.push(renderMarkdown(message.content, color));
+    parts.push(renderMarkdown(message.content, color, tableLayoutFor(opts)));
   }
 
   if (message.toolCalls !== undefined && message.toolCalls.length > 0) {
@@ -469,7 +493,11 @@ const stream = new StreamingMarkdown();
  *  the incremental markdown renderer; the chain-of-thought (`reasoning`)
  *  collapses to a compact indicator (on a TTY the CLI spinner owns it); tool
  *  markers (✎) and gate output print normally. */
-function renderToken(event: ILoopEvent, color: boolean): string {
+function renderToken(
+  event: ILoopEvent,
+  color: boolean,
+  layout: ITableLayout
+): string {
   if (event.channel === "reasoning") {
     // On a live TTY the CLI's animated spinner is the thinking indicator; the
     // static one-time line is for piped color output and plain logs.
@@ -489,7 +517,7 @@ function renderToken(event: ILoopEvent, color: boolean): string {
   if (event.channel === "content") {
     // Plain/log mode stays quiet here — the consolidated `message` event is
     // the log's record, so agent.log keeps its exact pre-streaming shape.
-    return color ? stream.push(event.message, true) : "";
+    return color ? stream.push(event.message, true, layout) : "";
   }
 
   // Live tool-name / path markers (`◎ read…`, `✚ → file`) — bright, not dim.
@@ -607,15 +635,20 @@ export function renderEvent(
   // Any event that is NOT a content token first flushes the live answer stream
   // (the closing table/fence, or a partial line on abort) so nothing is lost.
   const isContentToken = event.kind === "token" && event.channel === "content";
-  const pending = color && !isContentToken ? stream.flush(true) : "";
+  const layout = tableLayoutFor(opts);
+  const pending = color && !isContentToken ? stream.flush(true, layout) : "";
 
-  return pending + renderEventBody(event, color);
+  return pending + renderEventBody(event, color, layout);
 }
 
-function renderEventBody(event: ILoopEvent, color: boolean): string {
+function renderEventBody(
+  event: ILoopEvent,
+  color: boolean,
+  layout: ITableLayout
+): string {
   switch (event.kind) {
     case "token":
-      return renderToken(event, color);
+      return renderToken(event, color, layout);
 
     case "message":
       // The model's actual answer. When it already streamed live (content
@@ -629,7 +662,7 @@ function renderEventBody(event: ILoopEvent, color: boolean): string {
       }
 
       return event.message.length > 0
-        ? `\n${renderMarkdown(event.message, color)}\n`
+        ? `\n${renderMarkdown(event.message, color, layout)}\n`
         : "";
 
     case "start":

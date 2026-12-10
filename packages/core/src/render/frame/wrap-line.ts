@@ -1,26 +1,63 @@
 import { RESET, STYLE, paint } from "../style";
 import { displayWidth, sliceToWidth } from "../width";
-import { stripSgr } from "./ansi-plain";
+import { ZERO_WIDTH_SOURCE, stripSgr } from "./ansi-plain";
+import { TABLE_MARK, decodeTable, drawTable } from "./table-layout";
 
 const ESC = String.fromCharCode(27);
-/** Sticky: match one SGR code AT an index (no slicing per character). */
-const SGR_AT = new RegExp(`${ESC}\\[[0-9;]*m`, "uy");
+/** Sticky: match one zero-width code (SGR or an OSC 8 hyperlink marker) AT an
+ *  index (no slicing per character). */
+const CODE_AT = new RegExp(ZERO_WIDTH_SOURCE, "uy");
 const SGR_RESETS: ReadonlySet<string> = new Set([`${ESC}[0m`, `${ESC}[m`]);
+const LINK_PREFIX = `${ESC}]8;`;
+/** Closes whatever hyperlink is open (an OSC 8 marker with an empty URL). */
+const LINK_CLOSE = `${ESC}]8;;${ESC}\\`;
 
-/** The SGR code starting at `index`, or null when a visible char is there. */
+/** The zero-width code starting at `index`, or null when a visible char is
+ *  there. */
 function sgrAt(text: string, index: number): string | null {
   if (text[index] !== ESC) {
     return null;
   }
 
-  SGR_AT.lastIndex = index;
+  CODE_AT.lastIndex = index;
 
-  return SGR_AT.exec(text)?.[0] ?? null;
+  return CODE_AT.exec(text)?.[0] ?? null;
 }
 
-/** Codes still in effect after `code` joins `active` (a reset clears them). */
+function isLinkMarker(code: string): boolean {
+  return code.startsWith(LINK_PREFIX);
+}
+
+/** An OSC 8 marker with an empty URL (`ESC ] 8 ; ; ST`) closes the link. */
+function isLinkClose(code: string): boolean {
+  return /^.\]8;[^;]*;.{1,2}$/su.test(code);
+}
+
+/**
+ * Codes still in effect after `code` joins `active`. Colour and hyperlinks are
+ * separate channels: an SGR reset clears colours but leaves a link open, and a
+ * link marker replaces the open link without touching colours.
+ */
 function nextActive(active: readonly string[], code: string): string[] {
-  return SGR_RESETS.has(code) ? [] : [...active, code];
+  if (SGR_RESETS.has(code)) {
+    return active.filter(isLinkMarker);
+  }
+
+  if (!isLinkMarker(code)) {
+    return [...active, code];
+  }
+
+  const colours = active.filter((c) => !isLinkMarker(c));
+
+  return isLinkClose(code) ? colours : [...colours, code];
+}
+
+/** What a row must emit to leave nothing open: reset colours, close a link. */
+function closeCodes(active: readonly string[]): string {
+  const colour = active.some((c) => !isLinkMarker(c)) ? RESET : "";
+  const link = active.some(isLinkMarker) ? LINK_CLOSE : "";
+
+  return `${colour}${link}`;
 }
 
 /** Left rail of an agent / user card row: the glyph plus its two-space pad. */
@@ -83,6 +120,11 @@ export function wrapAnsiLine(line: string, cols: number): string[] {
   const boxedPlain = open ? `${plain}│` : plain;
   const boxed = parseBoxedRow(boxedPlain);
 
+  // A table travels as one line of cells and is drawn here, at this width.
+  if (plain.includes(TABLE_MARK)) {
+    return drawTableRow(boxedLine, boxed, cols, railCode);
+  }
+
   // Fits: still re-seal empty boxed rows. A mid-line RESET between `│…│`
   // left the right rail on the default/dark FG in iTerm on blank card rows.
   if (fitsOneRow(boxedPlain, boxed, cols)) {
@@ -124,6 +166,47 @@ function fitsOneRow(
     displayWidth(boxed.body) <=
     cols - boxed.leftCols - boxed.rightCols - rightPad
   );
+}
+
+/** Word-wrap styled text to `width`; every row opens and closes its own codes. */
+export function wrapStyledWords(ansi: string, width: number): string[] {
+  const rows = wrapPlainWords(stripSgr(ansi), width);
+
+  return projectSgr(ansi, rows, [], true) ?? rows;
+}
+
+/** An encoded table (see table-layout): draw it to fit, inside the card's
+ *  rails when it sits in one. */
+function drawTableRow(
+  line: string,
+  boxed: IBoxedRow | null,
+  cols: number,
+  railCode: string
+): string[] {
+  if (boxed === null) {
+    return drawTable(decodeTable(line) ?? [], true, cols, wrapStyledWords);
+  }
+
+  const inner = Math.max(1, cols - boxed.leftCols - boxed.rightCols);
+  const leftPad = boxed.left.slice(1);
+  const left = paint("│", railCode, true) + leftPad;
+  const right = paint("│", railCode, true);
+  const rows = decodeTable(extractBoxedBodyAnsi(line, boxed.left.length)) ?? [];
+
+  return drawTable(
+    rows,
+    true,
+    Math.max(1, inner - leftPad.length),
+    wrapStyledWords
+  ).map((row) => {
+    if (row.length === 0) {
+      return atomicBoxedPad(cols, railCode);
+    }
+
+    const pad = Math.max(0, inner - displayWidth(stripSgr(row)));
+
+    return `${left}${row}${" ".repeat(pad)}${right}`;
+  });
 }
 
 /** A closed card row too wide for `cols`: wrap the body, keep both rails. */
@@ -281,7 +364,7 @@ function projectSgr(
   let cur = open(active);
 
   const closeRow = (): void => {
-    out.push(active.length > 0 ? `${cur}${RESET}` : cur);
+    out.push(`${cur}${closeCodes(active)}`);
     row += 1;
     pos = 0;
     cur = open(active);
@@ -444,30 +527,7 @@ function resealBoxedRails(
 
 /** Visible body between the leading `│…` rail and the trailing `│`. */
 function extractBoxedBodyAnsi(line: string, leftPlainLen: number): string {
-  let plainCount = 0;
-  let i = 0;
-  let start = 0;
-
-  while (i < line.length) {
-    if (line[i] === "\x1b") {
-      const end = line.indexOf("m", i);
-
-      if (end === -1) {
-        break;
-      }
-
-      i = end + 1;
-      continue;
-    }
-
-    plainCount += 1;
-    i += 1;
-
-    if (plainCount === leftPlainLen) {
-      start = i;
-      break;
-    }
-  }
+  const start = splitAtVisible(line, leftPlainLen).head.length;
 
   const lastPipe = line.lastIndexOf("│");
 
@@ -552,17 +612,33 @@ function wrapPlainWords(text: string, width: number): string[] {
   const out: string[] = [];
 
   for (const rawLine of text.split("\n")) {
-    let cur = "";
+    // Keep the line's own indent on its first row (code in a card); an indent
+    // that eats most of the row would leave nothing to wrap into.
+    const indent = /^ */u.exec(rawLine)?.[0] ?? "";
+    const keep = indent.length * 2 <= width ? indent : "";
+    let cur = keep;
+    let fresh = true;
 
-    for (const word of rawLine.split(" ")) {
-      const candidate = cur.length === 0 ? word : `${cur} ${word}`;
+    for (const word of rawLine.slice(indent.length).split(" ")) {
+      const candidate =
+        fresh || cur.length === 0 ? `${cur}${word}` : `${cur} ${word}`;
+
+      fresh = false;
 
       if (displayWidth(candidate) <= width) {
         cur = candidate;
         continue;
       }
 
-      if (cur.length > 0) {
+      // A word wider than the whole row (a long path, a URL) is going to be
+      // split anyway — start it on the current row instead of stranding what
+      // came before it (a list bullet, "see") on a row of its own.
+      if (displayWidth(word) > width) {
+        cur = breakWideToken(candidate, width, out);
+        continue;
+      }
+
+      if (cur.trim().length > 0) {
         out.push(cur);
       }
 

@@ -130,8 +130,29 @@ export class VirtualScreen {
       return this.handleCsi(data, start + 2);
     }
 
+    // OSC (`ESC ] … ST`, ST = `ESC \` or BEL) — e.g. an OSC 8 hyperlink
+    // marker. A real terminal consumes the whole thing and draws nothing;
+    // skipping only two bytes printed the link's URL into the grid.
+    if (next === "]") {
+      return this.skipOsc(data, start + 2);
+    }
+
     // Unknown 2-byte escape — skip both bytes.
     return start + 2;
+  }
+
+  private skipOsc(data: string, from: number): number {
+    for (let i = from; i < data.length; i += 1) {
+      if (data[i] === "\x07") {
+        return i + 1;
+      }
+
+      if (data[i] === ESC && data[i + 1] === "\\") {
+        return i + 2;
+      }
+    }
+
+    return data.length;
   }
 
   private handleCsi(data: string, paramStart: number): number {

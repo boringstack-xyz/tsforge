@@ -36,6 +36,17 @@ export function observeEvents(fn: ((event: ILoopEvent) => void) | null): void {
   eventObserver = fn;
 }
 
+/** Where rendered events are headed — the REPL reports its transcript width
+ *  and whether the pane (which re-flows text itself) is up. Null when no REPL
+ *  is attached: output then goes straight to the terminal at its own width. */
+let renderLayout: (() => { columns: number; reflow: boolean }) | null = null;
+
+export function setRenderLayout(
+  fn: (() => { columns: number; reflow: boolean }) | null
+): void {
+  renderLayout = fn;
+}
+
 const LIFECYCLE_KINDS: ReadonlySet<string> = new Set([
   "agent_spawned",
   "agent_started",
@@ -94,7 +105,7 @@ const render: Reporter = (event) => {
     spinner.setLabel(phase);
   }
 
-  const out = renderEvent(event, { color: true });
+  const out = renderEvent(event, { color: true, ...renderLayout?.() });
 
   if (out.length > 0) {
     spinner.clear();

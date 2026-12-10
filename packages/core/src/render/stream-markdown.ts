@@ -1,4 +1,5 @@
 import { formatTables, highlightCode, styleInline } from "./markdown";
+import type { ITableLayout } from "./render.types";
 
 /**
  * Incremental markdown renderer for the live-streamed answer (token channel
@@ -24,7 +25,7 @@ export class StreamingMarkdown {
   }
 
   /** Feed a streamed chunk; returns whatever is ready to print NOW. */
-  push(text: string, color: boolean): string {
+  push(text: string, color: boolean, layout?: ITableLayout): string {
     // First content of a turn opens with a blank separator, matching the
     // leading "\n" the settled message render used to add.
     let out = this.streamed ? "" : "\n";
@@ -38,7 +39,7 @@ export class StreamingMarkdown {
       const line = this.partial.slice(0, nl);
 
       this.partial = this.partial.slice(nl + 1);
-      out += this.takeLine(line, color);
+      out += this.takeLine(line, color, layout);
       nl = this.partial.indexOf("\n");
     }
 
@@ -47,13 +48,13 @@ export class StreamingMarkdown {
 
   /** Emit anything still held — the closing table/fence of an answer, or the
    *  partial last line on abort — and clear the buffers (not the latch). */
-  flush(color: boolean): string {
+  flush(color: boolean, layout?: ITableLayout): string {
     let out = "";
 
     if (this.mode === "fence" && this.held.length > 0) {
       out += `${highlightCode(this.held.join("\n"), this.fenceLang, color)}\n`;
     } else if (this.mode === "table") {
-      out += `${formatTables(this.held.join("\n"), color)}\n`;
+      out += `${formatTables(this.held.join("\n"), color, layout)}\n`;
     }
 
     if (this.partial.length > 0) {
@@ -74,7 +75,11 @@ export class StreamingMarkdown {
   }
 
   /** Consume one completed line according to the current block mode. */
-  private takeLine(line: string, color: boolean): string {
+  private takeLine(
+    line: string,
+    color: boolean,
+    layout?: ITableLayout
+  ): string {
     if (this.mode === "fence") {
       if (/^\s*```\s*$/.test(line)) {
         const code = highlightCode(this.held.join("\n"), this.fenceLang, color);
@@ -97,13 +102,13 @@ export class StreamingMarkdown {
         return "";
       }
 
-      const block = `${formatTables(this.held.join("\n"), color)}\n`;
+      const block = `${formatTables(this.held.join("\n"), color, layout)}\n`;
 
       this.mode = "prose";
       this.held = [];
 
       // The line that ended the table is a fresh prose/fence-opener line.
-      return block + this.takeLine(line, color);
+      return block + this.takeLine(line, color, layout);
     }
 
     const fence = /^\s*```([\w-]*)\s*$/.exec(line);

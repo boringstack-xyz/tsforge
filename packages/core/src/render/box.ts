@@ -1,5 +1,7 @@
 import { STYLE, paint } from "./style";
-import { displayWidth, padToWidth } from "./width";
+import { displayWidth } from "./width";
+import { drawTable } from "./frame/table-layout";
+import { wrapStyledWords } from "./frame/wrap-line";
 
 /**
  * Terminal drawing primitives — title-tabbed boxes and box-drawn tables, the look
@@ -123,50 +125,15 @@ export function box(
 }
 
 /**
- * Render rows as a real box-drawn table — `rows[0]` is the header. Columns auto-
- * size to their widest cell; the header is accented. The model answers with GFM
- * markdown tables constantly, which print as raw `|` soup otherwise.
+ * Render rows as a real box-drawn table — `rows[0]` is the header. Columns
+ * auto-size to their widest cell, and share `maxWidth` when that is too wide:
+ * a long cell then wraps inside its column (see drawTable). The model answers
+ * with GFM markdown tables constantly, which print as raw `|` soup otherwise.
  */
 export function table(
   rows: readonly (readonly string[])[],
-  color = true
+  color = true,
+  maxWidth = Number.POSITIVE_INFINITY
 ): string {
-  if (rows.length === 0) {
-    return "";
-  }
-
-  const cols = Math.max(...rows.map((r) => r.length));
-  const widths = Array.from({ length: cols }, (_, c) =>
-    Math.max(1, ...rows.map((r) => displayWidth(r[c] ?? "")))
-  );
-  const bar = paint("│", STYLE.dim, color);
-
-  const rule = (left: string, mid: string, right: string): string =>
-    paint(
-      `${left}${widths.map((w) => "─".repeat(w + 2)).join(mid)}${right}`,
-      STYLE.dim,
-      color
-    );
-
-  const renderRow = (cells: readonly string[], header: boolean): string => {
-    const inner = widths
-      .map((w, c) => {
-        const cell = padToWidth(cells[c] ?? "", w);
-
-        return ` ${header ? paint(cell, `${STYLE.brand}${STYLE.bold}`, color) : cell} `;
-      })
-      .join(bar);
-
-    return `${bar}${inner}${bar}`;
-  };
-
-  const [header, ...body] = rows;
-
-  return [
-    rule("┌", "┬", "┐"),
-    renderRow(header ?? [], true),
-    rule("├", "┼", "┤"),
-    ...body.map((r) => renderRow(r, false)),
-    rule("└", "┴", "┘"),
-  ].join("\n");
+  return drawTable(rows, color, maxWidth, wrapStyledWords).join("\n");
 }

@@ -114,7 +114,9 @@ export function makeAgentRail(
   let lineCol = 0;
   let word = "";
   let wordCol = 0;
-  let pendingSpace = false;
+  // Spaces seen since the last word. A run is kept as typed (table columns,
+  // code indent) — only the spaces a soft wrap lands on are dropped.
+  let pendingSpaces = 0;
   let inEsc = false;
   const emptyRowFg = railFg(rightRail.length > 0 ? rightRail : rail);
 
@@ -191,7 +193,7 @@ export function makeAgentRail(
     let result = out;
 
     while (wordCol > wrapAt) {
-      pendingSpace = false;
+      pendingSpaces = 0;
       const { head, headCol, rest, restCol } = takeHard(wrapAt);
 
       result = ensureRail(result);
@@ -208,20 +210,21 @@ export function makeAgentRail(
       return result;
     }
 
-    const spaceCols = pendingSpace && lineCol > 0 ? 1 : 0;
+    // Spaces at the start of a row are the source line's indent (a soft wrap
+    // never leaves any pending) — clipped so the word still fits the row.
+    const indent = Math.max(0, Math.min(pendingSpaces, wrapAt - wordCol));
+    const spaceCols = lineCol > 0 ? pendingSpaces : indent;
+
+    pendingSpaces = 0;
 
     if (lineCol > 0 && lineCol + spaceCols + wordCol > wrapAt) {
       result = closeLine(result, wrapAt);
       atStart = true;
       lineCol = 0;
-      pendingSpace = false;
-    } else if (pendingSpace && lineCol > 0) {
+    } else if (spaceCols > 0) {
       result = ensureRail(result);
-      result += " ";
-      lineCol += 1;
-      pendingSpace = false;
-    } else {
-      pendingSpace = false;
+      result += " ".repeat(spaceCols);
+      lineCol += spaceCols;
     }
 
     result = ensureRail(result);
@@ -248,7 +251,7 @@ export function makeAgentRail(
   const onNewline = (out: string, wrapAt: number): string => {
     let result = flushWord(out, wrapAt);
 
-    pendingSpace = false;
+    pendingSpaces = 0;
 
     if (atStart) {
       if (seen) {
@@ -294,7 +297,7 @@ export function makeAgentRail(
 
         if (cluster === " ") {
           out = flushWord(out, wrapAt);
-          pendingSpace = true;
+          pendingSpaces += 1;
 
           continue;
         }

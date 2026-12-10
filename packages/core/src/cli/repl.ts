@@ -148,6 +148,7 @@ import {
 import {
   spinner,
   outputRouter,
+  setRenderLayout,
   makeReporter,
   withCheckpointHook,
   resolveLogPath,
@@ -3094,6 +3095,11 @@ export async function repl(args: ICliArgs): Promise<number> {
   // sidebar toggle re-flows the text instead of re-cutting old line breaks.
   const railInnerWidth = (): number =>
     cardInnerWidth(agentRailInnerCols(transcriptCols()), panesLive());
+
+  // Streamed events are rendered before they reach the rail: tell that
+  // renderer the same width, and whether the pane lays text out itself.
+  setRenderLayout(() => ({ columns: transcriptCols(), reflow: panesLive() }));
+
   let agentTurnOpen = false;
   let agentRail = makeAgentRail(
     agentBar(true),
@@ -4238,6 +4244,7 @@ export async function repl(args: ICliArgs): Promise<number> {
 
   paneScreen.leave();
   process.stdout.off("resize", handleResize); // don't pin the REPL closure
+  setRenderLayout(null);
   outputRouter.setParentSink(null); // later/headless writes go straight to stdout again
   // Flush any debounced save — the exit path must never lose --continue state.
   await persistNow();
