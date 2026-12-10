@@ -23,6 +23,9 @@ function nextActive(active: readonly string[], code: string): string[] {
   return SGR_RESETS.has(code) ? [] : [...active, code];
 }
 
+/** Left rail of an agent / user card row: the glyph plus its two-space pad. */
+const OPEN_CARD_RAIL = "│  ";
+
 /** Left-rail prefixes that must repeat on every soft-wrapped continuation row. */
 const HANG_PREFIX = /^(│ {2}|│ |▌ {2}|▌ |\| {2}|\| )/;
 
@@ -70,28 +73,57 @@ export function wrapAnsiLine(line: string, cols: number): string[] {
     return [rule];
   }
 
-  const boxed = parseBoxedRow(plain);
+  // An OPEN card row (`│  text`, no right rail yet) is the paragraph still
+  // being streamed. Draw it closed like every finished row, so the card's
+  // right edge does not vanish for the paragraph in progress.
+  const open =
+    parseBoxedRow(plain) === null && plain.startsWith(OPEN_CARD_RAIL);
   const railCode = boxedRailCode(line);
+  const boxedLine = open ? `${line}${paint("│", railCode, true)}` : line;
+  const boxedPlain = open ? `${plain}│` : plain;
+  const boxed = parseBoxedRow(boxedPlain);
 
   // Fits: still re-seal empty boxed rows. A mid-line RESET between `│…│`
   // left the right rail on the default/dark FG in iTerm on blank card rows.
-  if (displayWidth(plain) <= cols) {
+  if (fitsOneRow(boxedPlain, boxed, cols)) {
     if (boxed !== null && boxed.body.trim().length === 0) {
       return [atomicBoxedPad(cols, railCode)];
     }
 
     if (boxed !== null) {
-      return [resealBoxedRails(line, boxed, cols, railCode)];
+      return [resealBoxedRails(boxedLine, boxed, cols, railCode)];
     }
 
     return [line];
   }
 
   if (boxed !== null) {
-    return wrapBoxedRow(line, boxed, cols, railCode);
+    return wrapBoxedRow(boxedLine, boxed, cols, railCode);
   }
 
   return wrapHangingRow(line, plain, cols);
+}
+
+/**
+ * True when the row needs no wrapping. A card row must also leave its left
+ * pad free on the right: text that merely "fits" up to the right rail reads
+ * as a clipped line, and unwrapped paragraphs land on that width all the time.
+ */
+function fitsOneRow(
+  plain: string,
+  boxed: IBoxedRow | null,
+  cols: number
+): boolean {
+  if (boxed === null) {
+    return displayWidth(plain) <= cols;
+  }
+
+  const rightPad = boxed.left.length - 1;
+
+  return (
+    displayWidth(boxed.body) <=
+    cols - boxed.leftCols - boxed.rightCols - rightPad
+  );
 }
 
 /** A closed card row too wide for `cols`: wrap the body, keep both rails. */
@@ -116,9 +148,12 @@ function wrapBoxedRow(
     nestedRule === null
       ? wrapPlainWords(boxed.body, textCols)
       : [stripSgr(nestedRule)];
+  // Codes opened before the body (a card painted as one span) must reopen on
+  // every row: each row's left rail ends in a RESET.
+  const bodyOpen = splitAtVisible(line, boxed.left.length).active;
   const ansiRows =
     nestedRule === null
-      ? (projectSgr(bodyAnsi, plainRows, []) ?? plainRows)
+      ? (projectSgr(bodyAnsi, plainRows, bodyOpen, true) ?? plainRows)
       : [nestedRule];
 
   return plainRows.map((row, i) => {
@@ -144,7 +179,7 @@ function wrapHangingRow(line: string, plain: string, cols: number): string[] {
   const inner = Math.max(1, cols - displayWidth(prefix));
   const bodyRows = wrapPlainWords(plain.slice(prefix.length), inner);
   const split = splitAtVisible(line, prefix.length);
-  const styled = projectSgr(split.tail, bodyRows, split.active);
+  const styled = projectSgr(split.tail, bodyRows, split.active, false);
 
   if (styled === null) {
     return bodyRows.map((row) => `${prefix}${row}`);
@@ -172,7 +207,8 @@ function wrapIndentedRow(line: string, plain: string, cols: number): string[] {
   const rest = usable ? hangCols : 0;
   const bodyRows = wrapPlainWords(plain.slice(first), Math.max(1, cols - rest));
   const split = splitAtVisible(line, first);
-  const styled = projectSgr(split.tail, bodyRows, split.active) ?? bodyRows;
+  const styled =
+    projectSgr(split.tail, bodyRows, split.active, false) ?? bodyRows;
 
   return styled.map((row, i) =>
     i === 0 ? `${split.head}${row}` : `${" ".repeat(rest)}${row}`
@@ -216,23 +252,33 @@ function splitAtVisible(
  * walking them together. Returns null if they do not line up — the caller then
  * falls back to the plain rows, which is the old behaviour.
  *
- * `inherited` is the state already in effect before `ansi` (a card rail that
- * the caller repeats in front of every row).
+ * `inherited` is the SGR state in effect just before `ansi`.
  */
 function projectSgr(
   ansi: string,
   plainRows: readonly string[],
-  inherited: readonly string[]
+  inherited: readonly string[],
+  selfContained: boolean
 ): string[] | null {
   const out: string[] = [];
-  const open = (active: readonly string[]): string =>
-    out.length === 0
+
+  // selfContained: nothing is in effect when a row starts (the caller puts a
+  // reset rail in front), so every row — the first too — opens its own codes.
+  // Otherwise the first row inherits the state and later rows restore it.
+  const open = (active: readonly string[]): string => {
+    if (selfContained) {
+      return active.join("");
+    }
+
+    return out.length === 0
       ? ""
       : `${inherited.length > 0 ? RESET : ""}${active.join("")}`;
+  };
+
   let active: string[] = [...inherited];
   let row = 0;
   let pos = 0;
-  let cur = "";
+  let cur = open(active);
 
   const closeRow = (): void => {
     out.push(active.length > 0 ? `${cur}${RESET}` : cur);
@@ -387,8 +433,13 @@ function resealBoxedRails(
   const leftPad = boxed.left.slice(1);
   const left = paint("│", railCode, true) + leftPad;
   const right = paint("│", railCode, true);
+  // A card painted as one span opens its colour before the left rail; the
+  // re-painted rail resets it, so the body has to open it again.
+  const bodyOpen = splitAtVisible(line, boxed.left.length).active.join("");
+  const body =
+    bodyOpen.length > 0 ? `${bodyOpen}${bodyAnsi}${RESET}` : bodyAnsi;
 
-  return `${left}${bodyAnsi}${" ".repeat(pad)}${right}`;
+  return `${left}${body}${" ".repeat(pad)}${right}`;
 }
 
 /** Visible body between the leading `│…` rail and the trailing `│`. */

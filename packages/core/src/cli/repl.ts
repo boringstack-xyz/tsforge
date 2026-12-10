@@ -110,6 +110,7 @@ import {
   agentBar,
   agentRight,
   agentRailInnerCols,
+  cardInnerWidth,
   makeAgentRail,
   STYLE,
   paint,
@@ -3088,7 +3089,11 @@ export async function repl(args: ICliArgs): Promise<number> {
   };
 
   /** Content budget inside `│  …  │` (left gutter 3 + right rail 1). */
-  const railInnerWidth = (): number => agentRailInnerCols(transcriptCols());
+  // In the pane the rail does not wrap at all: the scrollback keeps each
+  // paragraph as one line and wraps it at paint time, so a resize or a
+  // sidebar toggle re-flows the text instead of re-cutting old line breaks.
+  const railInnerWidth = (): number =>
+    cardInnerWidth(agentRailInnerCols(transcriptCols()), panesLive());
   let agentTurnOpen = false;
   let agentRail = makeAgentRail(
     agentBar(true),
@@ -3325,7 +3330,7 @@ export async function repl(args: ICliArgs): Promise<number> {
       // never echoed to scrollback — record it ourselves so the transcript reads
       // naturally above the (now-cleared) input row.
       if (useInputRow) {
-        echo(`\n${userBubble(line, true, transcriptCols())}\n`);
+        echo(`\n${userBubble(line, true, transcriptCols(), panesLive())}\n`);
       }
 
       if (busy) {
@@ -4183,7 +4188,12 @@ export async function repl(args: ICliArgs): Promise<number> {
           }
 
           panes.appendMain(
-            renderMessage(message, { color: true, speaker, columns })
+            renderMessage(message, {
+              color: true,
+              speaker,
+              columns,
+              reflow: true,
+            })
           );
         }
       }

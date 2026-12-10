@@ -15,6 +15,7 @@ export {
   agentBar,
   agentRight,
   agentRailInnerCols,
+  cardInnerWidth,
   roleCardCols,
   filledRoleBadge,
   roleBadgeCols,

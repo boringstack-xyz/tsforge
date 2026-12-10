@@ -1,5 +1,12 @@
 import { test, expect } from "bun:test";
 import { Scrollback } from "../src/render/frame/scrollback";
+import {
+  agentCardBody,
+  agentCardBottom,
+  agentCardTop,
+  userBubble,
+} from "../src/render/ansi";
+import { stripSgr } from "../src/render/frame/ansi-plain";
 
 /** The wrapped rows a fresh Scrollback would produce for the same content —
  *  the from-scratch truth the incremental cache must always equal. */
@@ -186,4 +193,76 @@ test("a head trim keeps the wrap cache equal to a from-scratch wrap", () => {
   expect(sb.length).toBe(reference.length);
   expect(sb.metrics().total).toBe(reference.metrics().total);
   expect(sb.visible()).toEqual(reference.visible());
+});
+
+test("a card written for the pane re-flows: narrow then wide equals wide from the start", () => {
+  const question =
+    "please answer this fairly long question that I am typing so the card wraps when narrow";
+  const answer =
+    "Here is an answer that is long enough to need several rows at a narrow width.\n\nAnd a second paragraph that also runs on for a while.";
+  const writtenAt = (cols: number): string =>
+    [
+      userBubble(question, true, cols, true),
+      agentCardTop(true, cols),
+      agentCardBody(answer, true, cols, true),
+      agentCardBottom(true, cols),
+    ].join("\n");
+  const transcript = writtenAt(80);
+
+  const rowsAt = (sb: Scrollback, cols: number): string[] => {
+    sb.reflow(cols);
+    sb.setViewportRows(200);
+
+    return sb
+      .visible()
+      .map(stripSgr)
+      .filter((r) => r.length > 0);
+  };
+
+  const resized = new Scrollback(5_000, 200);
+
+  resized.append(`${transcript}\n`);
+
+  const narrow = rowsAt(resized, 34);
+
+  // Every row is a full-width card row at the narrow width.
+  for (const row of narrow) {
+    expect(row.length).toBe(34);
+  }
+
+  const fresh = new Scrollback(5_000, 200);
+
+  fresh.append(`${transcript}\n`);
+
+  // Widening again gives exactly what a pane that was always wide shows —
+  // paragraphs rejoin instead of keeping the narrow line breaks.
+  const wideAgain = rowsAt(resized, 70);
+
+  expect(wideAgain).toEqual(rowsAt(fresh, 70));
+
+  // And the width the card was WRITTEN at leaves no trace: a card first
+  // rendered in a narrow pane shows the same rows as one rendered in a wide
+  // pane. (Pre-wrapped text kept the line breaks of the width it was born at.)
+  const bornNarrow = new Scrollback(5_000, 200);
+
+  bornNarrow.append(`${writtenAt(40)}\n`);
+  expect(rowsAt(bornNarrow, 70)).toEqual(wideAgain);
+  expect(wideAgain.length).toBeLessThan(narrow.length);
+  expect(wideAgain.join("\n")).toContain(
+    "please answer this fairly long question that I am typing so the"
+  );
+});
+
+test("without re-flow mode the same card keeps its original line breaks (the old behaviour)", () => {
+  const answer =
+    "Here is an answer that is long enough to need several rows at a narrow width.";
+
+  // Pre-wrapped at 40: several lines go into the scrollback…
+  expect(agentCardBody(answer, false, 40).split("\n").length).toBeGreaterThan(
+    1
+  );
+  // …while re-flow mode stores the paragraph as one.
+  expect(stripSgr(agentCardBody(answer, true, 40, true)).split("\n")).toEqual([
+    `│  ${answer}│`,
+  ]);
 });

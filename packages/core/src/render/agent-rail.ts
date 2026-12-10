@@ -98,6 +98,10 @@ function railFg(painted: string): string {
 /**
  * @param rail       The painted left gutter (e.g. `│  ` — 3 visible columns).
  * @param innerWidth Content budget between left rail and optional right rail.
+ *                   Return `Infinity` for an UNBOUNDED rail: no soft wrap and
+ *                   no padding, one output line per source line. The pane
+ *                   uses this so a paragraph stays one logical line in its
+ *                   scrollback and is wrapped fresh at every width.
  * @param rightRail  Optional painted `│` closer — when set, lines are pad-closed.
  */
 export function makeAgentRail(
@@ -144,6 +148,13 @@ export function makeAgentRail(
     return `${out}${rail}`;
   };
 
+  /** Card interior between the rails, in columns, for a blank row. An
+   *  unbounded rail (see innerWidth) has no width of its own: it emits the
+   *  narrowest closed row and the pane pads it when it wraps the transcript. */
+  const blankInner = (wrapAt: number): number =>
+    Math.max(0, displayWidth(stripSgr(rail)) - 1) +
+    (Number.isFinite(wrapAt) ? wrapAt : 0);
+
   const closeLine = (out: string, wrapAt: number): string => {
     if (rightRail.length === 0) {
       return `${out}\n`;
@@ -152,7 +163,7 @@ export function makeAgentRail(
     // ensureRail + no visible glyphs → do not leave a mid-line RESET before
     // the right │ (iTerm paints that rail dark/default on blank rows).
     if (lineCol === 0) {
-      const inner = Math.max(0, displayWidth(stripSgr(rail)) - 1) + wrapAt;
+      const inner = blankInner(wrapAt);
       let base = out;
 
       if (base.endsWith(rail)) {
@@ -162,7 +173,9 @@ export function makeAgentRail(
       return `${base}${paint(`│${" ".repeat(inner)}│`, emptyRowFg, true)}\n`;
     }
 
-    return `${out}${" ".repeat(Math.max(0, wrapAt - lineCol))}${rightRail}\n`;
+    const pad = Number.isFinite(wrapAt) ? Math.max(0, wrapAt - lineCol) : 0;
+
+    return `${out}${" ".repeat(pad)}${rightRail}\n`;
   };
 
   const takeHard = (
@@ -223,7 +236,7 @@ export function makeAgentRail(
   /** Emit a closed blank card row, or fall back to open-rail close. */
   const blankClosedRow = (out: string, wrapAt: number): string => {
     if (rightRail.length > 0) {
-      const inner = Math.max(0, displayWidth(stripSgr(rail)) - 1) + wrapAt;
+      const inner = blankInner(wrapAt);
 
       return `${out}${paint(`│${" ".repeat(inner)}│`, emptyRowFg, true)}\n`;
     }

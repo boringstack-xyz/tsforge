@@ -2,6 +2,7 @@ import { test, expect, describe } from "bun:test";
 import { makeAgentRail, agentBar } from "../src/render";
 import { StreamingMarkdown } from "../src/render/stream-markdown";
 import { displayWidth } from "../src/render/width";
+import { stripSgr } from "../src/render/frame/ansi-plain";
 import { VirtualScreen } from "./helpers/virtual-screen";
 
 const RAIL_COLS = 2; // "│ "
@@ -149,6 +150,51 @@ describe("makeAgentRail — streaming semantics", () => {
       // Blank rows are a single chrome SGR span — measure the visible cells.
       expect(displayWidth(plain)).toBe(cardCols);
       expect(plain.endsWith("│")).toBe(true);
+    }
+  });
+});
+
+describe("makeAgentRail — unbounded (pane re-flow)", () => {
+  const unbounded = (): number => Number.POSITIVE_INFINITY;
+
+  test("a long paragraph is one line: no soft wrap, no padding", () => {
+    const words = Array.from({ length: 60 }, (_, i) => `word${String(i)}`);
+    const rail = makeAgentRail("│  ", unbounded, "│");
+    const out = `${rail.feed(`${words.join(" ")}\n`)}${rail.flush()}`;
+
+    expect(out).toBe(`│  ${words.join(" ")}│\n`);
+  });
+
+  test("streaming chunk by chunk gives the same single line", () => {
+    const rail = makeAgentRail("│  ", unbounded, "│");
+    const text = "alpha beta gamma delta epsilon zeta eta theta\n";
+    let out = "";
+
+    for (const ch of text) {
+      out += rail.feed(ch);
+    }
+
+    out += rail.flush();
+    expect(out).toBe("│  alpha beta gamma delta epsilon zeta eta theta│\n");
+  });
+
+  test("source newlines still end lines; a blank line is a closed row", () => {
+    const rail = makeAgentRail("│  ", unbounded, "│");
+    const out = `${rail.feed("one\n\ntwo\n")}${rail.flush()}`;
+    const plain = stripSgr(out);
+
+    expect(plain).toBe("│  one│\n│  │\n│  two│\n");
+  });
+
+  test("a bounded rail still wraps and pads (classic renderer unchanged)", () => {
+    const rail = makeAgentRail("│  ", () => 20, "│");
+    const out = `${rail.feed("alpha beta gamma delta epsilon\n")}${rail.flush()}`;
+    const rows = out.split("\n").filter((r) => r.length > 0);
+
+    expect(rows.length).toBeGreaterThan(1);
+
+    for (const row of rows) {
+      expect(displayWidth(row)).toBe(24);
     }
   });
 });

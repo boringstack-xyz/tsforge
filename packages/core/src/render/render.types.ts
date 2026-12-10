@@ -5,6 +5,10 @@ export interface IRenderOptions {
   speaker?: string;
   /** Terminal width for sizing the user message bubble. Default 80. */
   columns?: number;
+  /** Emit each paragraph as ONE line instead of wrapping it to `columns`. Set
+   *  when the output goes into the pane's scrollback, which wraps at paint
+   *  time — pre-wrapped text cannot re-flow when the pane changes width. */
+  reflow?: boolean;
 }
 
 /** A compact post-turn status line — the "where am I" summary modern CLIs show. */

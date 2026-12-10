@@ -89,6 +89,72 @@ describe("wrapAnsiLine", () => {
     expect(wrapAnsiLine("            ab cd ef", 14)).toEqual(["ab cd ef"]);
   });
 
+  test("an open card row (paragraph still streaming) is drawn closed", () => {
+    // Fits: padded and closed like a finished row.
+    expect(wrapAnsiLine("│  hello", 14).map(stripSgr)).toEqual([
+      "│  hello     │",
+    ]);
+    // Too wide: every wrapped row gets both rails.
+    expect(wrapAnsiLine("│  hello wonderful world", 16).map(stripSgr)).toEqual([
+      "│  hello       │",
+      "│  wonderful   │",
+      "│  world       │",
+    ]);
+  });
+
+  test("an unwrapped paragraph wraps to exactly the pane width at any width", () => {
+    const paragraph = `│  ${Array.from({ length: 40 }, (_, i) => `w${String(i)}`).join(" ")}│`;
+
+    for (const cols of [24, 37, 58, 90]) {
+      const rows = wrapAnsiLine(paragraph, cols).map(stripSgr);
+
+      for (const row of rows) {
+        expect(row.length).toBe(cols);
+        expect(row.startsWith("│  ")).toBe(true);
+        // Two-column pad before the right rail, matching the left.
+        expect(row.endsWith("  │")).toBe(true);
+      }
+
+      // Nothing lost, nothing reordered.
+      expect(rows.map((r) => r.slice(3, -1).trim()).join(" ")).toBe(
+        stripSgr(paragraph).slice(3, -1)
+      );
+    }
+  });
+
+  test("card text that only fits by touching the right rail wraps instead", () => {
+    // 16 columns: interior is 14, minus the 2-col left pad and its mirror = 10.
+    // "abcde fghij" is 11 wide: it would fit the interior, but only by
+    // running into the right rail.
+    expect(wrapAnsiLine("│  abcde fghij│", 16).map(stripSgr)).toEqual([
+      "│  abcde       │",
+      "│  fghij       │",
+    ]);
+    // One column shorter leaves the pad free, so it stays on one row.
+    expect(wrapAnsiLine("│  abcde fghi│", 16).map(stripSgr)).toEqual([
+      "│  abcde fghi  │",
+    ]);
+  });
+
+  test("a card painted as one span keeps its colour on every row", () => {
+    const cyan = "\x1b[36m\x1b[1m";
+    const reset = "\x1b[0m";
+    // The USER card: rails and text inside a single SGR span.
+    const row = `${cyan}│  hello wonderful world│${reset}`;
+
+    // Wrapped.
+    for (const r of wrapAnsiLine(row, 16)) {
+      expect(r).toContain(cyan);
+      expect(r.endsWith(reset)).toBe(true);
+    }
+
+    expect(wrapAnsiLine(row, 16)[1]).toContain(`${cyan}wonderful${reset}`);
+    // Fits on one row: the body still opens the colour after the rail's reset.
+    expect(wrapAnsiLine(row, 40)[0]).toContain(
+      `${cyan}hello wonderful world${reset}`
+    );
+  });
+
   test("a card bottom rule is resized to the pane, never wrapped", () => {
     const chrome = "\x1b[38;2;82;82;91m";
     const reset = "\x1b[0m";
