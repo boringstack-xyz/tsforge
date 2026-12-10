@@ -591,6 +591,9 @@ export interface ILoopCtxTool {
   /** Connected MCP servers (opt-in via tsforge.config.json `mcpServers`). Threaded
    *  into the tool context so `mcp__<server>__<tool>` calls dispatch to them. */
   mcpRegistry?: McpRegistry;
+  /** MCP servers whose full schemas are advertised — see
+   *  {@link IToolContext.mcpLoaded}. */
+  mcpLoaded?: Set<string>;
   /** Chrome research bridge state (TSFORGE_BROWSER). Threaded into the tool
    *  context so the browser_* handlers route through it. */
   browser?: IToolContext["browser"];

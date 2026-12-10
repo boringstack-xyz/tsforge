@@ -2,6 +2,12 @@ import type { IToolCall } from "../../inference";
 import { TOOL_NAME, READ_ONLY_TOOL_NAMES, type ToolName } from "../../agent";
 import { readFile, runShell, doEdit, doCreate } from "./file-ops";
 import { doPullConventions } from "./pull-conventions";
+import {
+  deferredSchemaOf,
+  loadNotice,
+  mcpServerOf,
+  stubCallIsComplete,
+} from "./mcp-deferral";
 import { doHashlineEdit } from "./edit-hashline";
 import { doSearch, doLsp } from "./lsp-ops";
 import { doGit } from "./git-ops";
@@ -165,6 +171,39 @@ function policyContextFrom(ctx: IToolContext): IPolicyContext {
 }
 
 /**
+ * First call to a tool of an MCP server still advertised as stubs: mark the
+ * server loaded (its full schemas are offered from the next request). A call
+ * that already has everything the tool requires runs as usual (null); one
+ * that could not know its parameters gets them back instead of running blind.
+ */
+function loadDeferredMcpServer(
+  call: IToolCall,
+  ctx: IToolContext
+): string | null {
+  const loaded = ctx.mcpLoaded;
+
+  // No set ⇒ nothing advertised stubs to this caller (see Session.mcpLoaded):
+  // every schema it saw was the real one.
+  if (loaded === undefined || ctx.mcpRegistry === undefined) {
+    return null;
+  }
+
+  const schema = deferredSchemaOf(
+    call.name,
+    ctx.mcpRegistry.toolSchemas(),
+    loaded
+  );
+
+  if (schema === null) {
+    return null;
+  }
+
+  loaded.add(mcpServerOf(call.name) ?? "");
+
+  return stubCallIsComplete(schema, call.arguments) ? null : loadNotice(schema);
+}
+
+/**
  * Perform one tool call and return the text result fed back to the model as a
  * tool message. Dispatch only — the handlers live in file-ops (read/run/edit/
  * create) and lsp-ops (search + the semantic tools); scope enforcement and arg
@@ -207,6 +246,12 @@ export async function executeTool(
   // every later request, and which got PERSISTED so --continue reloaded the
   // wedged transcript.
   if (ctx.mcpRegistry?.has(call.name) === true) {
+    const unloaded = loadDeferredMcpServer(call, ctx);
+
+    if (unloaded !== null) {
+      return unloaded;
+    }
+
     try {
       return await ctx.mcpRegistry.callTool(call.name, call.arguments);
     } catch (err) {

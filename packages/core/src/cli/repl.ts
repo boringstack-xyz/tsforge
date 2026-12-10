@@ -1568,6 +1568,9 @@ export async function repl(args: ICliArgs): Promise<number> {
   announceIntegration(sentryOn, "sentry", "errors + fixes via MCP");
   announceIntegration(chatwootOn, "chatwoot", "support inbox via REST");
   announceIntegration(twentyOn, "twenty", "CRM via MCP");
+  // Tools and mode are settled: let a local model server read them now,
+  // while the user is still typing the first message.
+  void session.warmPrompt(provider.config.baseUrl);
   announceBrowser(session.browserStatus());
 
   if (imageCaps.vision || imageCaps.imageGen) {

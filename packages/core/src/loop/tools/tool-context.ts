@@ -192,6 +192,11 @@ export interface IToolContext {
    *  here. These are external context/tool sources — they never touch the editable
    *  scope or the deterministic gate. Absent ⇒ no MCP configured. */
   mcpRegistry?: McpRegistry;
+  /** MCP servers whose full tool schemas are being advertised. A large server
+   *  starts as name-only stubs (see mcp-deferral) and lands here on first use.
+   *  Shared by reference between the session, which builds the tool list, and
+   *  the dispatcher, which sees the first call. */
+  mcpLoaded?: Set<string>;
   /** The Chrome research bridge (TSFORGE_BROWSER). Present ⇒ the browser_* tools
    *  route through it; absent ⇒ they report the feature is off. */
   browser?: IBrowserSession;

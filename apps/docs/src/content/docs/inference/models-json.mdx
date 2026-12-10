@@ -11,12 +11,12 @@ tsforge reads its model registry from **`~/.tsforge/models.json`** (or `$TSFORGE
   "models": {
     "deepseek": {
       "baseUrl": "https://api.deepseek.com/v1",
-      "model": "deepseek-v4-pro",      // ← the name SENT to the API (not the entry key)
+      "model": "deepseek-v4-pro", // ← the name SENT to the API (not the entry key)
       "apiKeyEnv": "DEEPSEEK_API_KEY",
       "reasoning": "deepseek",
-      "reasoningEffort": "high"
-    }
-  }
+      "reasoningEffort": "high",
+    },
+  },
 }
 ```
 
@@ -26,34 +26,35 @@ The entry **key** (`"deepseek"`) is just a local label. The field that's sent to
 
 ## Fields
 
-| Field | Required | Purpose |
-| --- | --- | --- |
-| `baseUrl` | yes | OpenAI-compatible API root, e.g. `https://api.deepseek.com/v1`. `/chat/completions` is appended (and not double-appended). |
-| `model` | yes | The model id sent to the API. |
-| `apiKey` / `apiKeyEnv` | no | Inline key, or the name of an env var holding it (preferred: keeps secrets out of the file). |
-| `reasoning` | no | Either a preset name (`qwen` default, `deepseek`, `deepseek-local`, `openai`, `none`) or a profile object declaring the field paths itself. See below. Validated at load. |
-| `reasoningEffort` | no | `low` / `medium` / `high` for `deepseek`/`deepseek-local`/`openai`. |
-| `contextWindow` | no | Tokens, for the status gauge + auto-compaction. Auto-detected from `/models` when omitted. |
-| `maxTokens` | no | Output-token cap (default 16384). |
-| `extraBody` | no | Arbitrary JSON merged into the request body (overrides built-ins). The escape hatch for any provider param. |
-| `extraHeaders` | no | Arbitrary request headers; `${VAR}` values are interpolated from the environment. |
-| `imageApi` | no | For an `imageGen` capability entry only: wire shape. `chat-modalities` (default; `/chat/completions` with `modalities:["image","text"]`, e.g. OpenRouter/Gemini) or `images-generations` (OpenAI `/images/generations`). |
+| Field                  | Required | Purpose                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `baseUrl`              | yes      | OpenAI-compatible API root, e.g. `https://api.deepseek.com/v1`. `/chat/completions` is appended (and not double-appended).                                                                                                                                                                                                                                       |
+| `model`                | yes      | The model id sent to the API.                                                                                                                                                                                                                                                                                                                                    |
+| `apiKey` / `apiKeyEnv` | no       | Inline key, or the name of an env var holding it (preferred: keeps secrets out of the file).                                                                                                                                                                                                                                                                     |
+| `reasoning`            | no       | Either a preset name (`qwen` default, `deepseek`, `deepseek-local`, `openai`, `none`) or a profile object declaring the field paths itself. See below. Validated at load.                                                                                                                                                                                        |
+| `reasoningEffort`      | no       | `low` / `medium` / `high` for `deepseek`/`deepseek-local`/`openai`.                                                                                                                                                                                                                                                                                              |
+| `planThinking`         | no       | `false` keeps this model thinking-off while **planning** too. By default plan mode turns thinking on (interactive turns otherwise run thinking-off), because every later turn executes the plan. Set it for a model with no thinking toggle, one that plans worse with it, or a slow local box. `TSFORGE_NO_PLAN_THINKING=1` is the same switch for every model. |
+| `contextWindow`        | no       | Tokens, for the status gauge + auto-compaction. Auto-detected from `/models` when omitted.                                                                                                                                                                                                                                                                       |
+| `maxTokens`            | no       | Output-token cap (default 16384).                                                                                                                                                                                                                                                                                                                                |
+| `extraBody`            | no       | Arbitrary JSON merged into the request body (overrides built-ins). The escape hatch for any provider param.                                                                                                                                                                                                                                                      |
+| `extraHeaders`         | no       | Arbitrary request headers; `${VAR}` values are interpolated from the environment.                                                                                                                                                                                                                                                                                |
+| `imageApi`             | no       | For an `imageGen` capability entry only: wire shape. `chat-modalities` (default; `/chat/completions` with `modalities:["image","text"]`, e.g. OpenRouter/Gemini) or `images-generations` (OpenAI `/images/generations`).                                                                                                                                         |
 
 ## Reasoning: presets, or declare your own
 
-tsforge has three internal reasoning concepts — thinking on/off, effort, token budget — and every endpoint spells them differently on the wire. `reasoning` says how *yours* spells them. It takes either a **preset name** for a common case, or a **profile object** that declares the field paths itself.
+tsforge has three internal reasoning concepts — thinking on/off, effort, token budget — and every endpoint spells them differently on the wire. `reasoning` says how _yours_ spells them. It takes either a **preset name** for a common case, or a **profile object** that declares the field paths itself.
 
 The profile is the real interface. Presets are just aliases over it, so a model nobody has heard of is a config edit, not a code change and a release.
 
 ### Presets
 
-| Name | Expands to |
-| --- | --- |
-| `qwen` (default) | `chat_template_kwargs.enable_thinking`, budget at `thinking_token_budget` |
-| `deepseek` | `thinking: { type: "enabled"\|"disabled" }`, effort at `reasoning_effort`, plus `omitToolChoice`, `replayReasoning` and `latchThinking` |
-| `deepseek-local` | `chat_template_kwargs: { thinking, reasoning_effort }`, budget at `thinking_token_budget` |
-| `openai` | effort at `reasoning_effort`, token cap renamed to `max_completion_tokens`, `omitTemperature` |
-| `none` | nothing |
+| Name             | Expands to                                                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `qwen` (default) | `chat_template_kwargs.enable_thinking`, budget at `thinking_token_budget`                                                               |
+| `deepseek`       | `thinking: { type: "enabled"\|"disabled" }`, effort at `reasoning_effort`, plus `omitToolChoice`, `replayReasoning` and `latchThinking` |
+| `deepseek-local` | `chat_template_kwargs: { thinking, reasoning_effort }`, budget at `thinking_token_budget`                                               |
+| `openai`         | effort at `reasoning_effort`, token cap renamed to `max_completion_tokens`, `omitTemperature`                                           |
+| `none`           | nothing                                                                                                                                 |
 
 ### Declaring a profile
 
@@ -62,15 +63,15 @@ The profile is the real interface. Presets are just aliases over it, so a model 
   "baseUrl": "http://my-server:8000/v1",
   "model": "some-model",
   "reasoning": {
-    "thinking": { "path": "params.reasoning.enabled" },  // dot path into the body
-    "effort":   "params.reasoning.level",
-    "budget":   "params.reasoning.max_tokens",
-    "tokenCap": "output_limit",                          // default: max_tokens
+    "thinking": { "path": "params.reasoning.enabled" }, // dot path into the body
+    "effort": "params.reasoning.level",
+    "budget": "params.reasoning.max_tokens",
+    "tokenCap": "output_limit", // default: max_tokens
     "omitTemperature": false,
-    "omitToolChoice":  false,
+    "omitToolChoice": false,
     "replayReasoning": false,
-    "latchThinking":   false
-  }
+    "latchThinking": false,
+  },
 }
 ```
 
@@ -110,7 +111,11 @@ Detection is deliberately conservative on public hosts, since one may be a rever
 ### Local model (vLLM): the default
 
 ```jsonc
-{ "baseUrl": "http://localhost:8000/v1", "model": "deepseek-v4-flash", "thinking": true }
+{
+  "baseUrl": "http://localhost:8000/v1",
+  "model": "deepseek-v4-flash",
+  "thinking": true,
+}
 ```
 
 ### DeepSeek
@@ -121,7 +126,7 @@ Detection is deliberately conservative on public hosts, since one may be a rever
   "model": "deepseek-v4-pro",
   "apiKeyEnv": "DEEPSEEK_API_KEY",
   "reasoning": "deepseek",
-  "reasoningEffort": "high"
+  "reasoningEffort": "high",
 }
 ```
 
@@ -133,7 +138,7 @@ Detection is deliberately conservative on public hosts, since one may be a rever
   "model": "o4-mini",
   "apiKeyEnv": "OPENAI_API_KEY",
   "reasoning": "openai",
-  "reasoningEffort": "medium"
+  "reasoningEffort": "medium",
 }
 ```
 
@@ -143,16 +148,29 @@ The primary chat model is often text-only (e.g. a local DeepSeek). When it can't
 
 ```jsonc
 {
-  "active": "deepseek-v4-flash",          // local chat, unchanged
+  "active": "deepseek-v4-flash", // local chat, unchanged
   "capabilities": {
-    "vision": "openrouter-vision",        // reads images (drag / paste / @ / read_image)
-    "imageGen": "openrouter-image"        // generate_image → .tsforge/images/
+    "vision": "openrouter-vision", // reads images (drag / paste / @ / read_image)
+    "imageGen": "openrouter-image", // generate_image → .tsforge/images/
   },
   "models": {
-    "deepseek-v4-flash": { "baseUrl": "http://localhost:8000/v1", "model": "deepseek-ai/DeepSeek-V4-Flash", "thinking": false },
-    "openrouter-vision":  { "baseUrl": "https://openrouter.ai/api/v1", "model": "google/gemini-2.5-flash-lite", "apiKey": "sk-or-..." },
-    "openrouter-image":   { "baseUrl": "https://openrouter.ai/api/v1", "model": "google/gemini-3.1-flash-lite-image", "apiKey": "sk-or-...", "imageApi": "chat-modalities" }
-  }
+    "deepseek-v4-flash": {
+      "baseUrl": "http://localhost:8000/v1",
+      "model": "deepseek-ai/DeepSeek-V4-Flash",
+      "thinking": false,
+    },
+    "openrouter-vision": {
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "model": "google/gemini-2.5-flash-lite",
+      "apiKey": "sk-or-...",
+    },
+    "openrouter-image": {
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "model": "google/gemini-3.1-flash-lite-image",
+      "apiKey": "sk-or-...",
+      "imageApi": "chat-modalities",
+    },
+  },
 }
 ```
 
@@ -172,8 +190,15 @@ By default the active model runs the post-work [code review](/cli/review/) on it
 {
   "active": "local",
   "models": {
-    "local": { "baseUrl": "http://localhost:8000/v1", "model": "deepseek-v4-flash" },
-    "haiku": { "baseUrl": "https://api.anthropic.com/v1", "model": "claude-haiku-4-5", "apiKeyEnv": "ANTHROPIC_API_KEY" }
+    "local": {
+      "baseUrl": "http://localhost:8000/v1",
+      "model": "deepseek-v4-flash"
+    },
+    "haiku": {
+      "baseUrl": "https://api.anthropic.com/v1",
+      "model": "claude-haiku-4-5",
+      "apiKeyEnv": "ANTHROPIC_API_KEY"
+    }
   },
   "reviewModels": ["haiku"]
 }
@@ -188,9 +213,17 @@ A top-level `mcpServers` block (a sibling of `active`/`models`) configures [MCP 
 ```json
 {
   "active": "local",
-  "models": { "local": { "baseUrl": "http://localhost:8000/v1", "model": "deepseek-v4-flash" } },
+  "models": {
+    "local": {
+      "baseUrl": "http://localhost:8000/v1",
+      "model": "deepseek-v4-flash"
+    }
+  },
   "mcpServers": {
-    "linear": { "command": "npx", "args": ["-y", "mcp-remote", "https://mcp.linear.app/sse"] }
+    "linear": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://mcp.linear.app/sse"]
+    }
   }
 }
 ```
@@ -207,7 +240,10 @@ When a provider needs a param or auth scheme tsforge doesn't model, express it d
   "model": "some-model",
   "reasoning": "none",
   "extraHeaders": { "api-key": "${MY_GATEWAY_KEY}" },
-  "extraBody": { "thinking": { "type": "enabled" }, "provider_specific_flag": true }
+  "extraBody": {
+    "thinking": { "type": "enabled" },
+    "provider_specific_flag": true,
+  },
 }
 ```
 

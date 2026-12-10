@@ -328,10 +328,11 @@ describe("a research session in a no-code folder has what it needs from turn 1",
       const first = calls[0]?.tools ?? [];
 
       expect(first).toContain("note");
-      expect(first).toContain("browser_read");
-      // Site plugins ride the same capability: Reddit tools + its playbook.
-      expect(first).toContain("reddit_thread");
-      expect(session.messages[0]?.content).toContain("## Researching Reddit");
+      // No extension is paired here, so the browser_* tools would only say
+      // "pair first": they wait (tests/browser-deferral.test.ts covers the
+      // paired path), and one line tells the model how to get them.
+      expect(first).not.toContain("browser_read");
+      expect(session.messages[0]?.content).toContain("## Browser (not paired)");
       expect(first).not.toContain("check");
       expect(first).not.toContain("pull_conventions");
     } finally {
