@@ -41,6 +41,7 @@ export const serverActionRequiresAuthzRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [defaultAuthzOptions()],
     type: "problem",
     docs: {
       description:
@@ -52,7 +53,6 @@ export const serverActionRequiresAuthzRule = createRule<
         'Server action "{{name}}" performs a database mutation but does not call an authorization helper (e.g. {{examples}}).',
     },
   },
-  defaultOptions: [defaultAuthzOptions()],
   create(context, [options]) {
     const authzNames = resolveAuthzFunctions(options);
     const examples = [...authzNames].slice(0, 2).join(", ");

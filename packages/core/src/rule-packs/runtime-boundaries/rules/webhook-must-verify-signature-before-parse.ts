@@ -62,7 +62,6 @@ export const webhookMustVerifySignatureBeforeParseRule = createRule<
         "Verify the webhook signature (`verify*` or `constructEvent`) before parsing the body with `.json()`.",
     },
   },
-  defaultOptions: [],
   create(context) {
     if (!isWebhookFile(context.filename)) {
       return {};

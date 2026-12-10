@@ -33,7 +33,6 @@ export const requireInstanceBufferUpdateRule = createRule<[], MessageIds>({
         "Set `{{receiver}}.instanceColor.needsUpdate = true` after `setColorAt()`, or instance colors will not upload.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzeThreeImports(context.sourceCode.ast);
     const program = context.sourceCode.ast;

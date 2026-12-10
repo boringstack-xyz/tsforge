@@ -34,6 +34,7 @@ export const timestampMustSpecifyModeRule = createRule<RuleOptions, MessageIds>(
   {
     name: RULE_NAME,
     meta: {
+      defaultOptions: [{ allowedModes: [...DEFAULT_ALLOWED_MODES] }],
       type: "problem",
       docs: {
         description:
@@ -47,7 +48,6 @@ export const timestampMustSpecifyModeRule = createRule<RuleOptions, MessageIds>(
           "timestamp(...) `mode` must be one of: {{allowed}}. Got: {{actual}}.",
       },
     },
-    defaultOptions: [{ allowedModes: [...DEFAULT_ALLOWED_MODES] }],
     create(context, [options]) {
       const allowedModes = options.allowedModes ?? DEFAULT_ALLOWED_MODES;
 

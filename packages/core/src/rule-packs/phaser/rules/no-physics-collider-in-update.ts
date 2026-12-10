@@ -27,7 +27,6 @@ export const noPhysicsColliderInUpdateRule = createRule<[], MessageIds>({
         "Do not call `physics.add.overlap`/`collider` (or `world.addCollider`/`addOverlap`) inside `update`/`tick`. Register colliders once in `create` or scene setup.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzePhaserImports(context.sourceCode.ast);
     const hot = createHotPathTracker();

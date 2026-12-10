@@ -27,7 +27,6 @@ export const noDisabledFrustumCullingRule = createRule<[], MessageIds>({
         "Avoid `{{receiver}}.frustumCulled = false` unless the object's bounds are intentionally wrong (vertex-shader displacement, custom projection). Culling is on by default.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzeThreeImports(context.sourceCode.ast);
     const program = context.sourceCode.ast;

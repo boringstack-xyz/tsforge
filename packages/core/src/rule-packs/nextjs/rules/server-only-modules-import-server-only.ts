@@ -46,6 +46,7 @@ export const serverOnlyModulesImportServerOnlyRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ serverOnlyModule: DEFAULT_SERVER_ONLY_MODULE }],
     type: "problem",
     docs: {
       description:
@@ -57,7 +58,6 @@ export const serverOnlyModulesImportServerOnlyRule = createRule<
         'Add `import "{{module}}";` — server modules under `app/` should fail fast if bundled for the client.',
     },
   },
-  defaultOptions: [{ serverOnlyModule: DEFAULT_SERVER_ONLY_MODULE }],
   create(context, [options]) {
     const serverOnlyModule =
       options.serverOnlyModule ?? DEFAULT_SERVER_ONLY_MODULE;

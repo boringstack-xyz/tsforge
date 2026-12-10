@@ -70,7 +70,6 @@ export const noApiKeyInClientRule = createRule<[], MessageIds>({
         "Do not create an AI provider client in a `'use client'` file — the API key would ship to the browser. Move the call to a server route or server action.",
     },
   },
-  defaultOptions: [],
   create(context) {
     if (!hasUseClientDirective(context.sourceCode.ast.body)) {
       return {};

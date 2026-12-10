@@ -52,7 +52,6 @@ export const noPrReferenceCommentsRule = createRule<[], MessageIds>({
         "Comment contains {{label}} ({{snippet}}). Move it to the commit message or PR description — the git log is the canonical place for repo-history references.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       Program() {

@@ -35,6 +35,7 @@ const optionSchema: JSONSchema4 = {
 export const noImportBuildOutputRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ outputDirs: [...DEFAULT_OUTPUT_DIRS] }],
     type: "problem",
     docs: {
       description:
@@ -46,7 +47,6 @@ export const noImportBuildOutputRule = createRule<RuleOptions, MessageIds>({
         "Do not import from build output ('{{source}}'). Import the source module directly so the build graph stays the single source of truth.",
     },
   },
-  defaultOptions: [{ outputDirs: [...DEFAULT_OUTPUT_DIRS] }],
   create(context, [options]) {
     const outputDirs = new Set(options.outputDirs ?? DEFAULT_OUTPUT_DIRS);
 

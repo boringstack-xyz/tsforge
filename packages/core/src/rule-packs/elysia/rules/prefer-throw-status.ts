@@ -29,6 +29,7 @@ const optionSchema: JSONSchema4 = {
 export const preferThrowStatusRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ maxStatements: DEFAULT_MAX_STATEMENTS }],
     type: "suggestion",
     docs: {
       description:
@@ -40,7 +41,6 @@ export const preferThrowStatusRule = createRule<RuleOptions, MessageIds>({
         "Avoid wrapping route logic in a try/catch that builds its own response. Use `throw status(code, message)` (or your project's typed exception) so Elysia's onError pipeline can render a typed response.",
     },
   },
-  defaultOptions: [{ maxStatements: DEFAULT_MAX_STATEMENTS }],
   create(context, [options]) {
     const maxStatements = options.maxStatements ?? DEFAULT_MAX_STATEMENTS;
     let elysiaVars = new Set<string>();

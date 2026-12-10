@@ -51,6 +51,13 @@ export const authCookieMustSetSameSiteRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        authCookieNames: [...DEFAULT_AUTH_COOKIE_NAMES],
+        trustedConfigNames: [...DEFAULT_TRUSTED_CONFIG_NAMES],
+        setCookieFunctions: [...DEFAULT_SET_COOKIE_FUNCTIONS],
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -62,13 +69,6 @@ export const authCookieMustSetSameSiteRule = createRule<
         "Auth cookie '{{name}}' missing `sameSite` — set `sameSite: 'strict'` or `'lax'` to limit cross-site delivery.",
     },
   },
-  defaultOptions: [
-    {
-      authCookieNames: [...DEFAULT_AUTH_COOKIE_NAMES],
-      trustedConfigNames: [...DEFAULT_TRUSTED_CONFIG_NAMES],
-      setCookieFunctions: [...DEFAULT_SET_COOKIE_FUNCTIONS],
-    },
-  ],
   create(context, [options]) {
     const authCookieNames = new Set(
       options.authCookieNames ?? DEFAULT_AUTH_COOKIE_NAMES

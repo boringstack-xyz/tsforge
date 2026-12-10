@@ -40,6 +40,7 @@ export const noRawSqlOutsideAllowlistRule = createRule<RuleOptions, MessageIds>(
   {
     name: RULE_NAME,
     meta: {
+      defaultOptions: [{ allowFiles: [...DEFAULT_ALLOW_FILES] }],
       type: "problem",
       docs: {
         description:
@@ -51,7 +52,6 @@ export const noRawSqlOutsideAllowlistRule = createRule<RuleOptions, MessageIds>(
           "Raw `sql` template literals are not allowed outside the configured allowlist (migrations / raw).",
       },
     },
-    defaultOptions: [{ allowFiles: [...DEFAULT_ALLOW_FILES] }],
     create(context, [options]) {
       const allowFiles = options.allowFiles ?? DEFAULT_ALLOW_FILES;
 

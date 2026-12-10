@@ -47,6 +47,7 @@ export const idParamRequiresObjectAuthzRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [defaultAuthzOptions()],
     type: "suggestion",
     docs: {
       description:
@@ -58,7 +59,6 @@ export const idParamRequiresObjectAuthzRule = createRule<
         "Reading `params.id` and querying the database in the same function requires object-level authorization (e.g. {{examples}}).",
     },
   },
-  defaultOptions: [defaultAuthzOptions()],
   create(context, [options]) {
     const authzNames = resolveAuthzFunctions(options);
     const examples = [...authzNames].slice(0, 2).join(", ");

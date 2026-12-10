@@ -110,6 +110,13 @@ export const noRealNetworkInUnitTestsRule = createRule<RuleOptions, MessageIds>(
   {
     name: RULE_NAME,
     meta: {
+      defaultOptions: [
+        {
+          testFileSuffixes: [...DEFAULT_TEST_FILE_SUFFIXES],
+          integrationMarkers: [...DEFAULT_INTEGRATION_MARKERS],
+          networkCallees: [...DEFAULT_NETWORK_CALLEES],
+        },
+      ],
       type: "suggestion",
       docs: {
         description:
@@ -121,13 +128,6 @@ export const noRealNetworkInUnitTestsRule = createRule<RuleOptions, MessageIds>(
           "Avoid real network calls in unit tests — mock `{{callee}}` or move this test to an integration file.",
       },
     },
-    defaultOptions: [
-      {
-        testFileSuffixes: [...DEFAULT_TEST_FILE_SUFFIXES],
-        integrationMarkers: [...DEFAULT_INTEGRATION_MARKERS],
-        networkCallees: [...DEFAULT_NETWORK_CALLEES],
-      },
-    ],
     create(context, [options]) {
       const testSuffixes =
         options.testFileSuffixes ?? DEFAULT_TEST_FILE_SUFFIXES;

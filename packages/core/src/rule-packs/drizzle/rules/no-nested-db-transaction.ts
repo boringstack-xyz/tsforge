@@ -28,6 +28,7 @@ const optionSchema: JSONSchema4 = {
 export const noNestedDbTransactionRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ transactionMethod: DEFAULT_TRANSACTION_METHOD }],
     type: "problem",
     docs: {
       description:
@@ -39,7 +40,6 @@ export const noNestedDbTransactionRule = createRule<RuleOptions, MessageIds>({
         "Nested call to `{{receiver}}.{{method}}(...)` inside a transaction callback — use the callback's transaction parameter (`tx.{{method}}(...)`) instead. Calling the original db inside an open transaction deadlocks or silently fails.",
     },
   },
-  defaultOptions: [{ transactionMethod: DEFAULT_TRANSACTION_METHOD }],
   create(context, [options]) {
     const transactionMethod =
       options.transactionMethod ?? DEFAULT_TRANSACTION_METHOD;

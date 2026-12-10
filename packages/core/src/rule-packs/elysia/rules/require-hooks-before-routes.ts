@@ -43,6 +43,12 @@ export const requireHooksBeforeRoutesRule = createRule<RuleOptions, MessageIds>(
   {
     name: RULE_NAME,
     meta: {
+      defaultOptions: [
+        {
+          hooks: [...HOOK_METHODS],
+          routes: [...ROUTE_METHODS],
+        },
+      ],
       type: "problem",
       docs: {
         description:
@@ -54,12 +60,6 @@ export const requireHooksBeforeRoutesRule = createRule<RuleOptions, MessageIds>(
           "Hook `.{{hook}}(...)` registered after route `.{{route}}(...)` — the hook will NOT apply to that earlier route. Move global hooks before any route on the same instance.",
       },
     },
-    defaultOptions: [
-      {
-        hooks: [...HOOK_METHODS],
-        routes: [...ROUTE_METHODS],
-      },
-    ],
     create(context, [options]) {
       const hooks = new Set(options.hooks ?? HOOK_METHODS);
       const routes = new Set(options.routes ?? ROUTE_METHODS);

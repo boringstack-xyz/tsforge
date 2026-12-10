@@ -32,7 +32,6 @@ export const noTemplateTrimEmptyTernaryRule = createRule<[], MessageIds>({
         "Extract this `<template>.trim() === ''` fallback pattern to a named util (e.g. `buildDisplayName(...)`). Inline ternaries duplicate the expression and aren't unit-testable in one place.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       ConditionalExpression(node) {

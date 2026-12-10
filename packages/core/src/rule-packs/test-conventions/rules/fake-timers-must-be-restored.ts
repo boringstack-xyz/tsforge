@@ -69,6 +69,12 @@ export const fakeTimersMustBeRestoredRule = createRule<RuleOptions, MessageIds>(
   {
     name: RULE_NAME,
     meta: {
+      defaultOptions: [
+        {
+          fakeTimerMethods: [...DEFAULT_FAKE_TIMER_METHODS],
+          restoreTimerMethods: [...DEFAULT_RESTORE_TIMER_METHODS],
+        },
+      ],
       type: "problem",
       docs: {
         description:
@@ -80,12 +86,6 @@ export const fakeTimersMustBeRestoredRule = createRule<RuleOptions, MessageIds>(
           "`{{method}}()` was called without a matching restore call — fake timers leak into other tests.",
       },
     },
-    defaultOptions: [
-      {
-        fakeTimerMethods: [...DEFAULT_FAKE_TIMER_METHODS],
-        restoreTimerMethods: [...DEFAULT_RESTORE_TIMER_METHODS],
-      },
-    ],
     create(context, [options]) {
       const fakeMethods = new Set(
         options.fakeTimerMethods ?? DEFAULT_FAKE_TIMER_METHODS

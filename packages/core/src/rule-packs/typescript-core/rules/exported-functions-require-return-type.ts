@@ -30,7 +30,6 @@ export const exportedFunctionsRequireReturnTypeRule = createRule<
         "Exported function `{{name}}` should declare an explicit return type.",
     },
   },
-  defaultOptions: [],
   create(context) {
     function checkFunction(
       node: TSESTree.FunctionDeclaration,

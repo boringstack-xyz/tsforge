@@ -27,7 +27,6 @@ export const noLoaderInUpdateRule = createRule<[], MessageIds>({
         "Do not call `load.*` inside `update`/`tick`/`preUpdate`. Queue assets in `preload()` or a one-shot load path.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzePhaserImports(context.sourceCode.ast);
     const hot = createHotPathTracker();

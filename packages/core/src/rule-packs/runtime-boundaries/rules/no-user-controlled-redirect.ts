@@ -56,7 +56,6 @@ export const noUserControlledRedirectRule = createRule<[], MessageIds>({
         "Redirect URL must be a string literal — do not pass user-controlled values to `redirect()`.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       CallExpression(node: TSESTree.CallExpression) {

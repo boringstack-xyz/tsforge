@@ -82,7 +82,6 @@ export const uploadMustSetLimitsRule = createRule<[], MessageIds>({
         "Multipart upload handler is missing `limits` or `maxFileSize` configuration.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let handlesMultipart = false;
     let hasLimits = false;

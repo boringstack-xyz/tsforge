@@ -28,7 +28,6 @@ export const noHtmlImgElementRule = createRule<[], MessageIds>({
         "Use `next/image` `<Image />` instead of `<img>` — it optimizes formats, sizing, and LCP preload.",
     },
   },
-  defaultOptions: [],
   create(context) {
     if (!context.filename.endsWith(".tsx")) {
       return {};

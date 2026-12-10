@@ -32,7 +32,6 @@ export const noMixedThreeEntrypointsRule = createRule<[], MessageIds>({
         "Do not import Three.js from a CDN URL — install `three` and import from the package so every module shares one copy.",
     },
   },
-  defaultOptions: [],
   create(context) {
     function reportSource(node: TSESTree.Node, source: string): void {
       if (isLegacyExamplesJsmSource(source)) {

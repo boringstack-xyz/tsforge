@@ -97,7 +97,6 @@ export const requireCompletionTokenLimitRule = createRule<[], MessageIds>({
         "AI completion call has no token limit — set `maxTokens` (Vercel AI SDK) or `max_tokens` (OpenAI/Anthropic) to bound cost and latency.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       CallExpression(node: TSESTree.CallExpression) {

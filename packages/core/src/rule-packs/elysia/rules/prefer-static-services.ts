@@ -30,6 +30,7 @@ const optionSchema: JSONSchema4 = {
 export const preferStaticServicesRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ classNamePattern: DEFAULT_PATTERN }],
     type: "suggestion",
     docs: {
       description:
@@ -41,7 +42,6 @@ export const preferStaticServicesRule = createRule<RuleOptions, MessageIds>({
         "Avoid `new {{name}}()` inside an Elysia route handler — '{{name}}' has no instance state, so allocating per request is wasteful. Use static methods or a module-level singleton.",
     },
   },
-  defaultOptions: [{ classNamePattern: DEFAULT_PATTERN }],
   create(context, [options]) {
     const pattern = compilePattern(options.classNamePattern ?? DEFAULT_PATTERN);
 

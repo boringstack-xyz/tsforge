@@ -18,6 +18,7 @@ import {
   parseQuestion,
   parseWrapper,
   type ISeAnswer,
+  type ISeReadResult,
   type ISeWrapper,
 } from "./se.parse";
 import { questionLine, renderQuestion } from "./se.render";
@@ -159,17 +160,7 @@ export function createSeHandlers(
 
   const readQuestion = async (
     ref: IQuestionRef
-  ): Promise<
-    | {
-        text: string;
-        title: string;
-        link: string;
-        score: number;
-        answers: number;
-        quota: string;
-      }
-    | string
-  > => {
+  ): Promise<ISeReadResult | string> => {
     const qw = await call(
       questionPath(ref, deps.key()),
       `stack exchange question ${ref.site}/${String(ref.id)}`
@@ -207,7 +198,7 @@ export function createSeHandlers(
       score: q.score,
       answers: q.answers,
       quota: quotaNote(aw !== null && typeof aw !== "string" ? aw : qw),
-    };
+    } satisfies ISeReadResult;
   };
 
   const question: SitePluginHandler = async (args, ctx) => {

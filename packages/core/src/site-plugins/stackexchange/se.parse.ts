@@ -26,6 +26,16 @@ export interface ISeQuestion {
   body: string;
 }
 
+/** One question read in full: the rendered text plus the fields a caller cites. */
+export interface ISeReadResult {
+  text: string;
+  title: string;
+  link: string;
+  score: number;
+  answers: number;
+  quota: string;
+}
+
 export interface ISeAnswer {
   id: number;
   score: number;

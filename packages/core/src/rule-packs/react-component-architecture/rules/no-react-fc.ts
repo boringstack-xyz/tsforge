@@ -44,7 +44,6 @@ export const noReactFcRule = createRule<[], MessageIds>({
         "Do not use `React.FC` or `FunctionComponent` — declare props explicitly on the function (e.g. `function Button({ onClick }: IButtonProps)`).",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       TSTypeReference(node: TSESTree.TSTypeReference) {

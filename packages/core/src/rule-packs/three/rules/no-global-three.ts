@@ -23,7 +23,6 @@ export const noGlobalThreeRule = createRule<[], MessageIds>({
         'Use `import { ... } from "three"` instead of `require("three")`.',
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzeThreeImports(context.sourceCode.ast);
 

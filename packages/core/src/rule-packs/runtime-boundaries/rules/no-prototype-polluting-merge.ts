@@ -95,7 +95,6 @@ export const noPrototypePollutingMergeRule = createRule<[], MessageIds>({
         "Do not merge `body`, `query`, or `params` into objects via `Object.assign` or spread — validate fields explicitly.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       CallExpression(node: TSESTree.CallExpression) {

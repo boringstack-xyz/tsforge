@@ -37,6 +37,7 @@ export const jobOptionsMustSetAttemptsRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ requireBackoff: true }],
     type: "problem",
     docs: {
       description:
@@ -50,7 +51,6 @@ export const jobOptionsMustSetAttemptsRule = createRule<
         "Job has `attempts > 1` but no `backoff` configuration — retries will fire back-to-back without delay, likely re-failing for the same reason. Add a `backoff` (e.g., `{ type: 'exponential', delay: 1000 }`).",
     },
   },
-  defaultOptions: [{ requireBackoff: true }],
   create(context, [options]) {
     const requireBackoff = options.requireBackoff !== false;
 

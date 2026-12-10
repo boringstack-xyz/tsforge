@@ -26,7 +26,6 @@ export const requireResponseSchemaRule = createRule<[], MessageIds>({
         "Route `.{{method}}(...)` should declare `schema.response` so Fastify can compile serializers at startup.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let fastifyVars = new Set<string>();
 

@@ -57,6 +57,7 @@ export const mutatingRouteRequiresAuthzRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [defaultAuthzOptions()],
     type: "problem",
     docs: {
       description:
@@ -68,7 +69,6 @@ export const mutatingRouteRequiresAuthzRule = createRule<
         "Mutating route handler `{{method}}` must call an authorization helper (e.g. {{examples}}) before performing writes.",
     },
   },
-  defaultOptions: [defaultAuthzOptions()],
   create(context, [options]) {
     const authzNames = resolveAuthzFunctions(options);
     const examples = [...authzNames].slice(0, 2).join(", ");

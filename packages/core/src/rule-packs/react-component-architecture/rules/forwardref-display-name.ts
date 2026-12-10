@@ -20,7 +20,6 @@ export const forwardrefDisplayNameRule = createRule<RuleOptions, MessageIds>({
         'Component using forwardRef must have displayName set: {{name}}.displayName = "..."',
     },
   },
-  defaultOptions: [],
   create(context) {
     const forwardRefVars = new Set<string>();
 

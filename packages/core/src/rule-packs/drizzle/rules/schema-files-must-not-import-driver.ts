@@ -72,6 +72,13 @@ export const schemaFilesMustNotImportDriverRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        filePattern: DEFAULT_FILE_PATTERN,
+        forbiddenSources: [...DEFAULT_FORBIDDEN_SOURCES],
+        forbiddenSourcePatterns: [...DEFAULT_FORBIDDEN_SOURCE_PATTERNS],
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -83,13 +90,6 @@ export const schemaFilesMustNotImportDriverRule = createRule<
         "Schema files must not import from driver package '{{source}}' — schema definitions must remain driver-agnostic. Move the connection setup to the consuming application.",
     },
   },
-  defaultOptions: [
-    {
-      filePattern: DEFAULT_FILE_PATTERN,
-      forbiddenSources: [...DEFAULT_FORBIDDEN_SOURCES],
-      forbiddenSourcePatterns: [...DEFAULT_FORBIDDEN_SOURCE_PATTERNS],
-    },
-  ],
   create(context, [options]) {
     const filePattern = options.filePattern ?? DEFAULT_FILE_PATTERN;
 

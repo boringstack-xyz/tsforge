@@ -56,7 +56,6 @@ export const preferLazyUseStateInitRule = createRule<[], MessageIds>({
         "Wrap expensive storage parsing in a lazy initializer: `useState(() => JSON.parse(localStorage.getItem('key') ?? '{}'))`.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       CallExpression(node: TSESTree.CallExpression) {

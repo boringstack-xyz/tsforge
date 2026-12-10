@@ -30,7 +30,6 @@ export const requireProjectionUpdateRule = createRule<[], MessageIds>({
         "Call `{{receiver}}.updateProjectionMatrix()` after assigning `aspect`, or the camera frustum will not update.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzeThreeImports(context.sourceCode.ast);
     const program = context.sourceCode.ast;

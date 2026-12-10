@@ -60,7 +60,6 @@ export const noHistoricalCommentsRule = createRule<[], MessageIds>({
         "Historical narration ({{snippet}}). Source comments describe the current invariant, not what the code used to do — move the history to the commit message or delete the comment.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       Program() {

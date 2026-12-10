@@ -41,7 +41,6 @@ export const noThrowLiteralRule = createRule<[], MessageIds>({
         "Do not throw a literal value — throw an `Error` instance (e.g. `throw new Error('...')`) so framework error handlers can propagate it correctly.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       ThrowStatement(node: TSESTree.ThrowStatement) {

@@ -11,7 +11,6 @@ const noFooIdentifier = createRule<[], "noFoo">({
     schema: [],
     messages: { noFoo: "Do not name identifiers 'foo'." },
   },
-  defaultOptions: [],
   create(context) {
     return {
       Identifier(node) {

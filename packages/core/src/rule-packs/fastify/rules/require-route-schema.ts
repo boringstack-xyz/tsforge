@@ -29,7 +29,6 @@ export const requireRouteSchemaRule = createRule<[], MessageIds>({
         "Mutating route `.{{method}}(...)` must declare `schema.body` for request validation.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let fastifyVars = new Set<string>();
 

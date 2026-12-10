@@ -26,6 +26,7 @@ const optionSchema: JSONSchema4 = {
 export const noInlineJsxFunctionsRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ allowSpreadPassthrough: false }],
     type: "suggestion",
     docs: {
       description: "Disallow inline function expressions in JSX attributes",
@@ -36,7 +37,6 @@ export const noInlineJsxFunctionsRule = createRule<RuleOptions, MessageIds>({
         "Use a named function reference instead of an inline function for event handlers",
     },
   },
-  defaultOptions: [{ allowSpreadPassthrough: false }],
   create(context) {
     const filename = context.filename;
 

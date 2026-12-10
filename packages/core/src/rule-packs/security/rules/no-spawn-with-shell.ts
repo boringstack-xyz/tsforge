@@ -85,7 +85,6 @@ export const noSpawnWithShellRule = createRule<[], MessageIds>({
         "Do not pass `{ shell: true }` to `spawn`/`spawnSync` — execute the binary directly with argument arrays instead.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       CallExpression(node: TSESTree.CallExpression) {

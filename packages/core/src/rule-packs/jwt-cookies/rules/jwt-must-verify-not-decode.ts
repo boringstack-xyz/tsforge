@@ -90,6 +90,12 @@ function isJwtDecodeCall(
 export const jwtMustVerifyNotDecodeRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        jwtObjectNames: [...DEFAULT_JWT_OBJECTS],
+        decodeMethods: [...DEFAULT_DECODE_METHODS],
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -101,12 +107,6 @@ export const jwtMustVerifyNotDecodeRule = createRule<RuleOptions, MessageIds>({
         "Do not decode JWTs without verification — use `jwt.verify(...)` or `jwtVerify(...)` so signatures are checked.",
     },
   },
-  defaultOptions: [
-    {
-      jwtObjectNames: [...DEFAULT_JWT_OBJECTS],
-      decodeMethods: [...DEFAULT_DECODE_METHODS],
-    },
-  ],
   create(context, [options]) {
     const jwtObjects = new Set(options.jwtObjectNames ?? DEFAULT_JWT_OBJECTS);
     const decodeMethods = new Set(

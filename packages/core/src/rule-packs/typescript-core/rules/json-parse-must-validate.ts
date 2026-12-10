@@ -62,7 +62,6 @@ export const jsonParseMustValidateRule = createRule<[], MessageIds>({
         "Do not use bare `JSON.parse` on external input — parse through Zod, Valibot, or Effect Schema.",
     },
   },
-  defaultOptions: [],
   create(context) {
     if (isTestFile(context.filename)) {
       return {};

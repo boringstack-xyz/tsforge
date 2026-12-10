@@ -766,7 +766,6 @@ export const fetchMustCheckOkRule = createRule<[], MessageIds>({
         "Check `response.ok` (or status) before calling `.json()` on a fetch response.",
     },
   },
-  defaultOptions: [],
   create(context) {
     function reportUnprotected(root: TSESTree.Node, name: string): void {
       const aliases = statusAliases(root, name);

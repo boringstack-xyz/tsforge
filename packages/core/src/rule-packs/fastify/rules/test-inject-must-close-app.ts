@@ -22,7 +22,6 @@ export const testInjectMustCloseAppRule = createRule<[], MessageIds>({
         "Tests using `.inject(...)` must call `app.close()` in an `after`/`t.after` hook to drain connection pools.",
     },
   },
-  defaultOptions: [],
   create(context) {
     const filename = context.filename;
 

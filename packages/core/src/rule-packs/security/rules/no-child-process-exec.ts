@@ -59,7 +59,6 @@ export const noChildProcessExecRule = createRule<[], MessageIds>({
         "Do not use `child_process.exec` or `execSync` — use `execFile`/`spawn` without a shell to avoid command injection.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       CallExpression(node: TSESTree.CallExpression) {

@@ -37,6 +37,12 @@ interface ImportTracker {
 export const bcryptRoundsMinRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        minRounds: DEFAULT_MIN_ROUNDS,
+        bcryptModules: [...DEFAULT_BCRYPT_MODULES],
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -48,12 +54,6 @@ export const bcryptRoundsMinRule = createRule<RuleOptions, MessageIds>({
         "{{module}}.{{method}} with {{found}} rounds is below the {{min}} minimum — too cheap to bruteforce in 2026.",
     },
   },
-  defaultOptions: [
-    {
-      minRounds: DEFAULT_MIN_ROUNDS,
-      bcryptModules: [...DEFAULT_BCRYPT_MODULES],
-    },
-  ],
   create(context, [options]) {
     const minRounds = options.minRounds ?? DEFAULT_MIN_ROUNDS;
     const bcryptModules = new Set(

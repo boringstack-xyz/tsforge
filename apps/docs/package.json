@@ -20,22 +20,22 @@
     "astro": "astro"
   },
   "dependencies": {
-    "@astrojs/markdown-remark": "^7.3.0",
-    "@astrojs/react": "6.0.5",
-    "@astrojs/sitemap": "3.7.4",
-    "@astrojs/starlight": "0.42.0",
-    "@tailwindcss/vite": "4.3.3",
-    "astro": "7.4.7",
-    "astro-mermaid": "2.1.0",
-    "mermaid": "12.0.0",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
+    "@astrojs/markdown-remark": "^7.3.10",
+    "@astrojs/react": "7.1.9",
+    "@astrojs/sitemap": "3.7.7",
+    "@astrojs/starlight": "0.43.2",
+    "@tailwindcss/vite": "4.3.5",
+    "astro": "7.4.14",
+    "astro-mermaid": "2.2.2",
+    "mermaid": "12.4.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "reading-time": "1.5.0",
     "remark-gfm": "4.0.1",
     "sharp": "0.35.5",
-    "tailwindcss": "4.3.3"
+    "tailwindcss": "4.3.5"
   },
   "devDependencies": {
-    "wrangler": "4.131.2"
+    "wrangler": "4.172.1"
   }
 }

@@ -50,7 +50,6 @@ export const oneComponentPerFileRule = createRule<[], MessageIds>({
         "One component per file: '{{name}}' is a second component — move it to its own file.",
     },
   },
-  defaultOptions: [],
   create(context) {
     if (!isComponentFile(context.filename)) {
       return {};

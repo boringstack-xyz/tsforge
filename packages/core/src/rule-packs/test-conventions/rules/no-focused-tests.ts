@@ -101,6 +101,12 @@ function chainHasOnly(node: TSESTree.Node): boolean {
 export const noFocusedTestsRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        testGlobals: [...DEFAULT_TEST_GLOBALS],
+        focusedAliases: [...DEFAULT_FOCUSED_ALIASES],
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -112,12 +118,6 @@ export const noFocusedTestsRule = createRule<RuleOptions, MessageIds>({
         "Focused test '{{name}}' left in source — this skips every other test in CI. Remove the `.only` / `f`-prefix before committing.",
     },
   },
-  defaultOptions: [
-    {
-      testGlobals: [...DEFAULT_TEST_GLOBALS],
-      focusedAliases: [...DEFAULT_FOCUSED_ALIASES],
-    },
-  ],
   create(context, [options]) {
     const testGlobals = new Set(options.testGlobals ?? DEFAULT_TEST_GLOBALS);
     const focusedAliases = new Set(

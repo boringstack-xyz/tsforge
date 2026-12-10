@@ -61,7 +61,6 @@ export const noUserInputInSystemPromptRule = createRule<[], MessageIds>({
         "System prompt is built dynamically — do not interpolate request/user data into the system role (prompt injection). Keep it a constant and pass user input as a `user` message.",
     },
   },
-  defaultOptions: [],
   create(context) {
     const reportIfDynamic = (value: TSESTree.Node | null): void => {
       if (value !== null && isDynamicString(value)) {

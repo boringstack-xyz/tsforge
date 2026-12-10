@@ -32,6 +32,7 @@ export const schemaFilesMustOnlyExportSchemaRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ filePattern: DEFAULT_FILE_PATTERN }],
     type: "suggestion",
     docs: {
       description:
@@ -43,7 +44,6 @@ export const schemaFilesMustOnlyExportSchemaRule = createRule<
         "Schema files may only export tables, schemas, relations, and types — move '{{name}}' elsewhere.",
     },
   },
-  defaultOptions: [{ filePattern: DEFAULT_FILE_PATTERN }],
   create(context, [options]) {
     const filePattern = options.filePattern ?? DEFAULT_FILE_PATTERN;
 

@@ -111,7 +111,6 @@ export const catchMustHandleRule = createRule<[], MessageIds>({
         "Catch block silently masks failure — log with `logger.error`/`console.warn`, rethrow, or return a typed error result instead of an empty default.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       CatchClause(node: TSESTree.CatchClause) {

@@ -67,6 +67,12 @@ function isProcessEnv(node: TSESTree.Node): boolean {
 export const noDirectProcessEnvRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        allowedFiles: [...DEFAULT_ALLOWED_FILES],
+        singletonSuggestion: DEFAULT_SUGGESTION,
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -78,12 +84,6 @@ export const noDirectProcessEnvRule = createRule<RuleOptions, MessageIds>({
         "Read environment variables via the validated singleton ({{suggestion}}) — `process.env.X` bypasses the boot-time schema check.",
     },
   },
-  defaultOptions: [
-    {
-      allowedFiles: [...DEFAULT_ALLOWED_FILES],
-      singletonSuggestion: DEFAULT_SUGGESTION,
-    },
-  ],
   create(context, [options]) {
     const allowedFiles = options.allowedFiles ?? DEFAULT_ALLOWED_FILES;
     const suggestion = options.singletonSuggestion ?? DEFAULT_SUGGESTION;

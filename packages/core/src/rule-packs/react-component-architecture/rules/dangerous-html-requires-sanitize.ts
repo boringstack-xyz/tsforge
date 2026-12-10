@@ -58,7 +58,6 @@ export const dangerousHtmlRequiresSanitizeRule = createRule<[], MessageIds>({
         "`dangerouslySetInnerHTML` requires sanitizing HTML first — import DOMPurify (or isomorphic-dompurify) and pass sanitized markup.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let hasSanitizerImport = false;
 

@@ -38,7 +38,6 @@ export const noBlockingConcurrencyZeroRule = createRule<
         "Worker concurrency must be ≥ 1 — `{{value}}` would block job processing entirely. Use a positive integer or read from configuration.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports: BullmqImports = {
       hasBullmqImport: false,

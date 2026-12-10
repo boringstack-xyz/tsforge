@@ -29,6 +29,7 @@ const optionSchema: JSONSchema4 = {
 export const preferDirectReturnRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ allowWithHeaders: true }],
     type: "suggestion",
     docs: {
       description:
@@ -40,7 +41,6 @@ export const preferDirectReturnRule = createRule<RuleOptions, MessageIds>({
         "Return the value directly — Elysia will serialize it and set the correct content-type. Wrapping in `new Response(...)` is only necessary for streams or custom headers.",
     },
   },
-  defaultOptions: [{ allowWithHeaders: true }],
   create(context, [options]) {
     const allowWithHeaders = options.allowWithHeaders !== false;
     let elysiaVars = new Set<string>();

@@ -42,7 +42,6 @@ export const noAnonymousUseEffectRule = createRule<[], MessageIds>({
         "Pass a named function to `useEffect` (e.g. `useEffect(function syncSession() { ... }, deps)`) instead of an anonymous arrow.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       CallExpression(node: TSESTree.CallExpression) {

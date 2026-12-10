@@ -38,6 +38,7 @@ const optionSchema: JSONSchema4 = {
 export const workerMustListenFailedRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ requiredEvents: [...DEFAULT_REQUIRED_EVENTS] }],
     type: "problem",
     docs: {
       description:
@@ -49,7 +50,6 @@ export const workerMustListenFailedRule = createRule<RuleOptions, MessageIds>({
         "Worker assigned to `{{name}}` has no `.on('{{event}}', ...)` listener — BullMQ failures are silent unless explicitly subscribed.",
     },
   },
-  defaultOptions: [{ requiredEvents: [...DEFAULT_REQUIRED_EVENTS] }],
   create(context, [options]) {
     const requiredEvents = options.requiredEvents ?? DEFAULT_REQUIRED_EVENTS;
 

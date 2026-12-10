@@ -50,7 +50,6 @@ export const componentFilePurityRule = createRule<[], MessageIds>({
         "No inline helper functions in a component file — move pure helpers (formatters, etc.) to src/lib and import them. A component file holds only imports and the component.",
     },
   },
-  defaultOptions: [],
   create(context) {
     const filename = context.filename;
 

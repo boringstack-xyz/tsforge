@@ -37,7 +37,6 @@ export const awaitDynamicRequestApisRule = createRule<[], MessageIds>({
         "`{{api}}()` must be awaited in Server Components — use `await {{api}}()` (Next.js 15+ async request APIs).",
     },
   },
-  defaultOptions: [],
   create(context) {
     let serverFile = false;
 

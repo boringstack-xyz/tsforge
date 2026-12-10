@@ -27,7 +27,6 @@ export const requireThreeLoaderErrorPathRule = createRule<[], MessageIds>({
         "`{{receiver}}.load()` is missing an `onError` callback. Pass the 4th argument or switch to `loadAsync()` so load failures are not silent.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzeThreeImports(context.sourceCode.ast);
     const program = context.sourceCode.ast;
