@@ -4,6 +4,7 @@
 //   TSFORGE_RELEASE_SEEDS=math,slugify   override the seed set
 //   TSFORGE_REPEATS=3                    runs per seed (default 3)
 //   TSFORGE_RELEASE_STRICT=1             exit 1 on a significant regression
+//   TSFORGE_RELEASE_VERSION=0.60.0-rc    label to record under (default: package.json)
 // The runs themselves are the sweep's (scripts/sweep.ts); the folding,
 // comparison and rendering live in src/eval/baseline.ts.
 import { mkdir, readdir, stat } from "node:fs/promises";
@@ -44,6 +45,12 @@ async function readJson(path: string): Promise<unknown> {
 }
 
 async function version(): Promise<string> {
+  const label = process.env.TSFORGE_RELEASE_VERSION;
+
+  if (label !== undefined && label.length > 0) {
+    return label;
+  }
+
   const pkg = await readJson(join(repoRoot, "package.json"));
 
   return isRecord(pkg) && typeof pkg.version === "string"
@@ -99,6 +106,10 @@ const sweep = Bun.spawn(["bun", join(import.meta.dir, "sweep.ts")], {
     TSFORGE_TEMPS: String(TEMPERATURE),
     TSFORGE_REPEATS: String(repeats),
     TSFORGE_FEATURE_VARIANTS: "",
+    // The post-task review grades the diff against the enclosing repo's HEAD
+    // — for a run directory inside this repo that is noise, and it took 19 of
+    // the 20 minutes of a passing run. The baseline measures the build.
+    TSFORGE_NO_REVIEW: "1",
   },
   stdout: "pipe",
   stderr: "pipe",

@@ -44,7 +44,12 @@ function summarizeSeed(seed: string, records: IRunRecord[]): IBaselineSeed {
   // One row per seed: the release run has a single variant, but fold any
   // labels together rather than silently keeping the first.
   const [summary] = summarize(records.map((r) => ({ ...r, label: seed })));
-  const scored = records.some((r) => r.quality !== undefined);
+  // The judge scores 1–5. A recorded 0 is "the judge gave nothing usable"
+  // (seen live: a model judging itself returned prose), not a verdict — count
+  // it as unscored, or a broken judge reads as the worst possible quality.
+  const scores = records
+    .map((r) => r.quality)
+    .filter((q): q is number => q !== undefined && q > 0);
 
   return {
     seed,
@@ -52,7 +57,10 @@ function summarizeSeed(seed: string, records: IRunRecord[]): IBaselineSeed {
     passed: summary?.passed ?? 0,
     avgTurnsToGreen: summary?.avgTurnsToGreen ?? null,
     avgMs: summary?.avgMs ?? 0,
-    avgQuality: scored ? (summary?.avgQuality ?? null) : null,
+    avgQuality:
+      scores.length > 0
+        ? scores.reduce((n, q) => n + q, 0) / scores.length
+        : null,
     failureClasses: summary?.failureClasses ?? {},
   };
 }

@@ -90,6 +90,26 @@ describe("buildBaseline", () => {
     ]);
   });
 
+  test("a judge that returned nothing usable (0) is not a score", () => {
+    const built = buildBaseline(
+      { version: "1.0.0", model: "glm", date: "d", temperature: 0, repeats: 3 },
+      new Map([
+        [
+          "slugify",
+          [
+            run(true, { quality: 0 }),
+            run(true, { quality: 4 }),
+            run(true, { quality: 0 }),
+          ],
+        ],
+        ["math", [run(true, { quality: 0 })]],
+      ])
+    );
+
+    expect(built.seeds[0]?.avgQuality).toBe(4);
+    expect(built.seeds[1]?.avgQuality).toBeNull();
+  });
+
   test("no judged run → quality is unknown, not zero", () => {
     const built = buildBaseline(
       { version: "1.0.0", model: "glm", date: "d", temperature: 0, repeats: 1 },
