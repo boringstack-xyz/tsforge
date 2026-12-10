@@ -19,8 +19,8 @@ inventory, see the hand-drawn map on [Internals](/internals/).
 | `cli` | Argument parsing, the interactive REPL, and per-mode wiring | core | 29 | 10k | 2 | 20 |
 | `agent` | Tool schemas, the model-as-agent wrapper, and the malformed-tool-call repair ladder | core | 11 | 5k | 9 | 9 |
 | `site-plugins` | Built-in site experts (Reddit…) that read a site's structured data through the Chrome bridge | optional | 34 | 4k | 1 | 4 |
-| `config` | tsforge.config.json, profiles, recipes, agent specs, and external plugins | core | 14 | 4k | 10 | 9 |
 | `inference` | OpenAI-compatible provider: streaming, tool calls, reasoning, token usage | core | 12 | 4k | 10 | 4 |
+| `config` | tsforge.config.json, profiles, recipes, agent specs, and external plugins | core | 14 | 4k | 10 | 9 |
 | `meta-rules` | Gate rules that need no AST — config shape, CI wiring, supply chain | core | 42 | 3k | 1 | 2 |
 | `self-harness` | Lets the harness propose, trial, and keep edits to its own prompts and rules | optional | 15 | 3k | 2 | 9 |
 | `scaffold` | Stands up a new project from an archetype and configures its gate | optional | 20 | 3k | 3 | 3 |

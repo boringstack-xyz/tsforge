@@ -1,4 +1,6 @@
 import { test, expect } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { StreamGuard } from "../src/inference/stream-guard";
 
 function feed(lines: string[]): boolean {
@@ -225,4 +227,92 @@ test("prose AFTER a closed fence is guarded again", () => {
   }
 
   expect(fired).toBe(true);
+});
+
+// ── drafted code in the reasoning channel ────────────────────────────────
+
+function feedReasoning(lines: readonly string[]): boolean {
+  const guard = new StreamGuard();
+  let tripped = false;
+
+  for (const line of lines) {
+    tripped = guard.observe(`${line}\n`, "reasoning") || tripped;
+  }
+
+  return tripped;
+}
+
+/** One draft: a fenced function, then a line of second-guessing. */
+function draft(n: number): string[] {
+  return [
+    "```ts",
+    "export function mul(amount: number, qty: number): number {",
+    "  const product = amount * qty;",
+    "  return Math.round(product);",
+    "}",
+    "```",
+    `Hmm, wait — concern number ${String(n)}: does half-up rounding even matter here?`,
+  ];
+}
+
+test("a reasoning model may draft the same function three times", () => {
+  // The real transcript that was aborted: GLM thinking about an 8-line money
+  // helper, three drafts, killed on the third `export function mul(…` line.
+  const transcript = readFileSync(
+    join(import.meta.dir, "fixtures", "reasoning-three-drafts.txt"),
+    "utf8"
+  ).split("\n");
+
+  expect(
+    transcript.filter((l) => l.trim().startsWith("export function mul(")).length
+  ).toBe(3);
+  expect(feedReasoning(transcript)).toBe(false);
+  // …and the synthetic form of the same thing, five drafts deep.
+  expect(feedReasoning([1, 2, 3, 4, 5].flatMap(draft))).toBe(false);
+});
+
+test("the same draft printed six times is still a loop", () => {
+  expect(feedReasoning([1, 2, 3, 4, 5, 6].flatMap(draft))).toBe(true);
+});
+
+test("outside a fence, reasoning keeps its strict limit: a line three times", () => {
+  const stutter = "Let me check the test file again to be sure.";
+
+  expect(
+    feedReasoning([
+      stutter,
+      "ok, reading it",
+      stutter,
+      "hmm, one more time",
+      stutter,
+    ])
+  ).toBe(true);
+});
+
+test("a fence that never closes cannot hide a loop", () => {
+  const lines = ["```ts"];
+
+  for (let i = 0; i < 6; i += 1) {
+    lines.push("export function mul(amount: number, qty: number): number {");
+    lines.push(`  // attempt ${String(i)}`);
+  }
+
+  expect(feedReasoning(lines)).toBe(true);
+});
+
+test("short lines inside drafts (`return null;`, `}`) never count", () => {
+  const lines: string[] = [];
+
+  for (let i = 0; i < 10; i += 1) {
+    lines.push(
+      "```ts",
+      `const value${String(i)} = compute(${String(i)}, options);`
+    );
+    lines.push("return null;", "}", "```");
+    lines.push(
+      `Thought ${String(i)}: that branch needs a different guard entirely.`
+    );
+  }
+
+  expect(feedReasoning(lines)).toBe(false);
 });

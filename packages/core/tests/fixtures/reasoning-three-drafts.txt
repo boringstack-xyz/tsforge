@@ -1,0 +1,84 @@
+Let me look at the task. I need to create `mul.ts` implementing:
+
+A1. `add(a, b)` returns the exact sum of two integer cent amounts.
+A2. `mul(amount, qty)` multiplies a cent amount by an integer quantity, rounding half-up to the nearest cent.
+
+The test file imports `mul` from `./mul`. The spec mentions `add` too — A1 says `add(a, b)` returns the exact sum. But the test only tests `mul`. The spec contract says implement EXACTLY this — so I should implement both `add` and `mul` in mul.ts.
+
+Wait, but the acceptance is the auto gate (eslint + tests). The test file only imports `mul`. But the spec says implement `add` too. Let me implement both in mul.ts.
+
+Hmm, but wait — "Editable files: mul.ts". So I create mul.ts with both `add` and `mul` exported.
+
+A2: `mul(amount, qty)` multiplies a cent amount by an integer quantity, rounding half-up to the nearest cent. Since amount is in cents (integer) and qty is an integer, the product is exact... unless qty is fractional? The test comment says "333 * 1.5 is not an integer qty" — suggesting qty might be fractional in some cases? Actually the comment is confusing: "a price of 333 split across rounding: expect(mul(5, 3)).toBe(15)". Hmm, 5*3 = 15 exactly. And mul(1,0) = 0.
+
+Wait, maybe the intent: mul(amount, qty) where qty could be a non-integer? The comment says "333 * 1.5 is not an integer qty" — meaning the test doesn't test that case. So qty is an integer. Then mul is just amount * qty, exact. But "rounding half-up to the nearest cent" — maybe to guard against floating point? If amount and qty are integers, amount * qty is exact in JS for reasonable values (up to 2^53). So mul could just be `amount * qty`.
+
+But to be safe with "rounding half-up", maybe implement: `Math.round(amount * qty)` — Math.round rounds half up (toward +infinity for .5). Actually Math.round(-0.5) = -0 (rounds toward +∞). Half-up typically means round half away from zero or half toward positive infinity. For money, half-up usually means 0.5 → 1, -0.5 → -1 (half away from zero) or half toward +∞. Hmm.
+
+Given the spec: "multiplies a cent amount by an integer quantity, rounding half-up to the nearest cent." If both are integers, the result is already an integer number of cents. So the rounding is a no-op. But maybe the implementation should handle fractional qty gracefully? The test comment explicitly says 1.5 is not an integer qty, so they don't test it.
+
+Let me think about what the gate checks: eslint + tests. The tests are given. So I need mul(199,3) === 597, mul(5,3) === 15, mul(1,0) === 0.
+
+Simplest correct implementation:
+
+```ts
+export function add(a: number, b: number): number {
+  return a + b;
+}
+
+export function mul(amount: number, qty: number): number {
+  return Math.round(amount * qty);
+}
+```
+
+But wait — should I validate that qty is an integer? The spec says "an integer quantity". Maybe add a guard that throws if qty is not an integer? The conventions say "Always validate and type environment variables" — not relevant here. "Avoid ... catch blocks that silently mask failures."
+
+Hmm, but adding validation could break tests if... no, tests pass integers. But should mul throw on non-integer qty? The spec doesn't say to throw. Keep it simple but robust: round half-up.
+
+Actually, let me think about "rounding half-up to the nearest cent" more carefully. The result is in cents. amount is cents, qty is integer → product is cents exactly. Rounding half-up would matter if qty were fractional. To implement half-up properly for possibly-negative values... For money, half-up typically: Math.round does half-up toward +∞. For negative: Math.round(-2.5) = -2. Half-up (toward +∞) gives -2. Half away from zero gives -3. The common "round half up" definition (e.g., Java's RoundingMode.HALF_UP) rounds away from zero: -2.5 → -3.
+
+But since inputs are integers, this never matters. I'll implement using Math.round but maybe handle it precisely. Actually, to be exact and avoid float issues, I could do:
+
+```ts
+export function mul(amount: number, qty: number): number {
+  const product = amount * qty;
+  return Math.round(product);
+}
+```
+
+Hmm, but is there a subtlety: "rounding half-up to the nearest cent" — maybe the intent is that mul could receive a fractional amount? No — "multiplies a cent amount by an integer quantity".
+
+Also there's a mention in the test comment: "333 * 1.5 is not an integer qty, but a price of 333 split across rounding" — this is a weird comment. It seems like the test author is explaining why they don't test fractional qty. So the implementation just needs integer qty.
+
+Should I enforce integer qty with a thrown error? The spec says "multiplies a cent amount by an integer quantity". If someone passes 1.5, behavior is unspecified. I could throw a RangeError to fail loudly rather than silently produce a wrong result. The conventions say avoid silently masking failures. Throwing on non-integer input seems aligned. But it also risks... nothing, tests pass integers.
+
+Hmm, but wait — the gate might have hidden tests? The acceptance command is "auto gate (eslint + tests)" — the tests are mul.test.ts which is read-only. So only those three assertions.
+
+Let me also consider: should `add` be exported from mul.ts? The spec contract A1 says `add(a, b)`. The test file doesn't import add. But the spec says implement EXACTLY this contract. I'll export both from mul.ts.
+
+Wait, actually — maybe add should be in a separate file? "Editable files: mul.ts" — only mul.ts is editable. So both go in mul.ts.
+
+Let me also think about TDD mode: "write the test BEFORE the implementation". But the test file already exists (read-only). So I can just create the implementation and run the test to verify.
+
+Let me write mul.ts:
+
+```ts
+/**
+ * Money helpers for integer cent amounts.
+ *
+ * All amounts are integers in the smallest currency unit (cents), so sums and
+ * integer-quantity products stay exact — no floating point drift.
+ */
+
+/** Returns the exact sum of two integer cent amounts. */
+export function add(a: number, b: number): number {
+  return a + b;
+}
+
+/**
+ * Multiplies a cent amount by an integer quantity, rounding half-up to the
+ * nearest cent. The product of two integers is already exact; the rounding
+ * step only guards against fractional quantities slipping through.
+ */
+export function mul(amount: number, qty: number): number {
+

@@ -41,6 +41,15 @@ const GLOBAL_REPEAT_LIMIT = 3;
  *  at 3, normal answers were aborted as degenerate. Code inside fences is
  *  exempted entirely below; this bound covers repeated PROSE lines. */
 const CONTENT_REPEAT_LIMIT = 5;
+/** A reasoning model DRAFTS: it writes the function inside a ``` fence, argues
+ *  with itself, and writes it again. Two or three drafts are thinking, not a
+ *  loop — and every draft repeats the signature line verbatim, so at the prose
+ *  limit of 3 the third draft was aborted as degenerate and the task ended
+ *  (seen live: three drafts of an 8-line function, killed on its
+ *  `export function …` line, 27 s into a turn that was about to write the
+ *  file). Fenced lines in the reasoning channel therefore get their own, higher
+ *  bound: six prints of the same line is still a loop. */
+const REASONING_DRAFT_REPEAT_LIMIT = 6;
 
 /** Markers that the model has started emitting STRUCTURED tool calls into the
  *  content channel — a server tool-call-parser mismatch (e.g. atlas-spark's
@@ -70,12 +79,21 @@ export class StreamGuard {
   /** Set once tool-call markup leaks into the content channel — thereafter the
    *  prose-loop guard stands down for content (see TOOL_MARKUP_RE). */
   private contentIsToolMarkup = false;
-  /** True while the content channel is inside a ``` fence. Fenced CODE
-   *  legitimately repeats lines (imports, `return null;`, table rows) that the
-   *  prose thresholds would abort as degenerate — a real answer containing a
-   *  code block must not be killed mid-stream. Fenced lines are drained but
-   *  never counted. Reasoning is unaffected (its loops are prose stutter). */
-  private contentFenceOpen = false;
+  /** True while a channel is inside a ``` fence. Fenced CODE legitimately
+   *  repeats lines (imports, `return null;`, table rows) that the prose
+   *  thresholds would abort as degenerate.
+   *   - content: a real answer containing a code block must not be killed
+   *     mid-stream — fenced lines are drained and never counted;
+   *   - reasoning: drafted code is counted, on its own and against a higher
+   *     limit (REASONING_DRAFT_REPEAT_LIMIT), and kept out of the sliding
+   *     window, where a second draft of a short function looks like a block
+   *     loop. */
+  private readonly fenceOpen: Record<ProseChannel, boolean> = {
+    reasoning: false,
+    content: false,
+  };
+  /** Whole-stream counts of fenced reasoning lines (drafted code). */
+  private readonly draftCounts = new Map<string, number>();
 
   /** Feed a streamed token; returns true once the channel has degenerated. Only
    *  the prose channels are watched — tool-call output is structured, not a loop
@@ -115,16 +133,16 @@ export class StreamGuard {
   }
 
   /** One completed line's contribution to the loop checks. Fence markers toggle
-   *  the content fence; fenced content lines are drained but never counted. */
+   *  the channel's fence; see `fenceOpen` for what a fenced line counts as. */
   private lineDegenerates(trimmed: string, channel: ProseChannel): boolean {
-    if (channel === "content" && trimmed.startsWith("```")) {
-      this.contentFenceOpen = !this.contentFenceOpen;
+    if (trimmed.startsWith("```")) {
+      this.fenceOpen[channel] = !this.fenceOpen[channel];
 
       return false;
     }
 
-    if (channel === "content" && this.contentFenceOpen) {
-      return false;
+    if (this.fenceOpen[channel]) {
+      return channel === "reasoning" && this.draftLooped(trimmed);
     }
 
     if (trimmed.length < MIN_LINE_LEN) {
@@ -150,6 +168,19 @@ export class StreamGuard {
     }
 
     return window.length === WINDOW && isRepetitive(window);
+  }
+
+  /** A drafted (fenced) reasoning line, printed too many times to be drafts. */
+  private draftLooped(trimmed: string): boolean {
+    if (trimmed.length < LONG_LINE_LEN) {
+      return false;
+    }
+
+    const seen = (this.draftCounts.get(trimmed) ?? 0) + 1;
+
+    this.draftCounts.set(trimmed, seen);
+
+    return seen >= REASONING_DRAFT_REPEAT_LIMIT;
   }
 
   /** The whole-stream exact-repeat counter for substantial lines. */
