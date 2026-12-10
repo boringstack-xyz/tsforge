@@ -272,7 +272,8 @@ function userCardPadRow(color: boolean, columns: number): string {
 export function userBubble(
   content: string,
   color: boolean,
-  columns: number
+  columns: number,
+  reflow = false
 ): string {
   const cols = roleCardCols(columns);
   const badge = filledRoleBadge("USER", color);
@@ -281,7 +282,7 @@ export function userBubble(
   // Plain rails while wrapping — color is applied per completed row below.
   const rail = makeAgentRail(
     "│" + " ".repeat(ROLE_INNER_PAD),
-    () => Math.max(1, cols - ROLE_BOX_CHROME_COLS),
+    () => cardInnerWidth(Math.max(1, cols - ROLE_BOX_CHROME_COLS), reflow),
     "│"
   );
   const wrapped = `${rail.feed(content)}${rail.flush()}`.replace(/\n$/, "");
@@ -362,6 +363,15 @@ export function agentRight(color: boolean): string {
   return paint("│", STYLE.chrome, color);
 }
 
+/**
+ * Wrap width for a card rail. `reflow` leaves the text unwrapped (see
+ * makeAgentRail's unbounded mode): the pane wraps it itself, at whatever width
+ * it currently has, so a paragraph re-flows when the pane is resized.
+ */
+export function cardInnerWidth(cols: number, reflow: boolean): number {
+  return reflow ? Number.POSITIVE_INFINITY : cols;
+}
+
 /** Content budget inside `│  …  │` (left gutter + right rail). */
 export function agentRailInnerCols(columns: number): number {
   return Math.max(20, roleCardCols(columns) - ROLE_BOX_CHROME_COLS);
@@ -373,12 +383,13 @@ export function agentRailInnerCols(columns: number): number {
 export function agentCardBody(
   text: string,
   color: boolean,
-  columns?: number
+  columns?: number,
+  reflow = false
 ): string {
   const cols = roleCardCols(columns);
   const rail = makeAgentRail(
     agentBar(color),
-    () => agentRailInnerCols(cols),
+    () => cardInnerWidth(agentRailInnerCols(cols), reflow),
     agentRight(color)
   );
 
@@ -403,11 +414,12 @@ export function renderMessage(
   }
 
   const columns = opts.columns ?? process.stdout.columns;
+  const reflow = opts.reflow === true;
 
   // Human turns only. Harness→model injects are stored as role:user for the
   // API but must paint as AGENT (NEAR-GREEN / gate feedback / resteers).
   if (message.role === "user" && !isHarnessUserInject(message)) {
-    return `\n${userBubble(message.content, color, columns)}\n`;
+    return `\n${userBubble(message.content, color, columns, reflow)}\n`;
   }
 
   const parts: string[] = [];
@@ -428,7 +440,7 @@ export function renderMessage(
   return parts.length > 0
     ? `\n${agentCardTop(color, columns)}\n` +
         `${agentCardPadRow(color, columns)}\n` +
-        `${agentCardBody(parts.join("\n"), color, columns)}\n` +
+        `${agentCardBody(parts.join("\n"), color, columns, reflow)}\n` +
         `${agentCardPadRow(color, columns)}\n` +
         `${agentCardBottom(color, columns)}\n`
     : "";

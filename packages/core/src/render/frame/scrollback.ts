@@ -110,21 +110,11 @@ export class Scrollback {
 
     let trimmed = false;
 
-    // Amortized trim: shift() per evicted line was O(capacity) per append once
-    // full; trimming a slack batch in one splice is amortized O(1) per line.
-    if (this.lines.length > this.capacity + TRIM_SLACK) {
-      this.lines.splice(0, this.lines.length - this.capacity);
-      trimmed = true;
-    }
-
     // Incremental cache maintenance: append wraps of the NEW lines instead of
     // invalidating — a scrolled-up view otherwise re-wrapped the entire
-    // transcript per streamed token (the worst path in this file). A head trim
-    // still invalidates (we don't know how many wrapped rows the evicted
-    // lines occupied); so do clear/resize via invalidateWrap.
-    if (trimmed) {
-      this.invalidateWrap();
-    } else if (this.cachedWrapped !== null) {
+    // transcript per streamed token (the worst path in this file). Only
+    // clear/resize invalidate (via invalidateWrap).
+    if (this.cachedWrapped !== null) {
       if (this.partialWrapRows > 0) {
         this.cachedWrapped.length -= this.partialWrapRows;
       }
@@ -140,6 +130,25 @@ export class Scrollback {
 
       this.cachedWrapped.push(...partialRows);
       this.partialWrapRows = partialRows.length;
+    }
+
+    // Amortized trim: shift() per evicted line was O(capacity) per append once
+    // full; trimming a slack batch in one splice is amortized O(1) per line.
+    // The wrap cache drops the same rows from its head — wrapping is
+    // deterministic, so re-wrapping just the evicted lines says how many rows
+    // they held. Invalidating instead re-wrapped the whole transcript on every
+    // trim batch once the scrollbar started reading the cache while following.
+    if (this.lines.length > this.capacity + TRIM_SLACK) {
+      const evicted = this.lines.splice(0, this.lines.length - this.capacity);
+
+      if (this.cachedWrapped !== null) {
+        this.cachedWrapped.splice(
+          0,
+          wrapAnsiLines(evicted, this.wrapCols).length
+        );
+      }
+
+      trimmed = true;
     }
 
     // The following-overflow memo keys on content — any append staled it,
@@ -178,22 +187,21 @@ export class Scrollback {
   }
 
   /**
-   * Metrics for the main-pane scrollbar.
-   * Following + overflow avoids a full wrap of the transcript (thumb sits at
-   * the bottom); scrolled-up reuses the wrap cache already built by `visible()`.
+   * Metrics for the main-pane scrollbar — always the real wrapped row count.
+   *
+   * Following used to report `viewport + 1` rows to skip a wrap pass, which
+   * drew a thumb filling the whole track while live and a tiny one the moment
+   * the user scrolled: the bar said "you are seeing everything" exactly when
+   * it was least true. The wrap cache is maintained incrementally by append
+   * (and by trim), so reading its length costs one full wrap per width change
+   * and nothing per token.
    */
   metrics(): IScrollMetrics {
     const viewport = this.viewportRows;
 
-    if (this.offsetFromBottom === 0) {
-      const overflow = this.hasOverflowFollowing(viewport);
-
-      return {
-        total: overflow ? viewport + 1 : viewport,
-        viewport,
-        offset: overflow ? viewport : 0,
-        following: true,
-      };
+    // Nothing above the viewport: no track, and no reason to build the cache.
+    if (this.offsetFromBottom === 0 && !this.hasOverflowFollowing(viewport)) {
+      return { total: viewport, viewport, offset: 0, following: true };
     }
 
     const total = this.wrapped().length;
@@ -203,7 +211,7 @@ export class Scrollback {
       total,
       viewport,
       offset: Math.max(0, maxOffset - this.offsetFromBottom),
-      following: false,
+      following: this.offsetFromBottom === 0,
     };
   }
 

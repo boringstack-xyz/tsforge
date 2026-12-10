@@ -106,9 +106,10 @@ test("a hard tab advances the cursor to the next tab stop", () => {
 
 test("emoji wrap and cursor positioning is display-width-correct", () => {
   // 👍 is one grapheme (multiple UTF-16 units) that occupies TWO columns.
-  // Line: "hello " (6 cols) + 👍 (2 cols) = 8 cols → fills an 8-column row exactly,
+  // Line: "hello_" (6 cols) + 👍 (2 cols) = 8 cols → fills an 8-column row exactly,
   // so "world" wraps to the second row. Cursor at grapheme 7 = start of "world".
-  const line = "hello 👍world";
+  // (No space in the line, so this is the edge break, not a word break.)
+  const line = "hello_👍world";
   const r = renderEditor(
     { lines: [line], cursorLine: 0, cursorCol: 7 },
     { columns: 8, maxRows: 6, color: false }
@@ -116,7 +117,67 @@ test("emoji wrap and cursor positioning is display-width-correct", () => {
 
   // The line wraps into 2 rows, and the emoji is NOT crowded past the edge.
   expect(r.rows).toBe(2);
-  expect(r.frame.split("\n")[0]).toBe("hello 👍");
+  expect(r.frame.split("\n")[0]).toBe("hello_👍");
   expect(r.cursorRow).toBe(1); // cursor is on the second visual row
   expect(r.cursorCol).toBe(0); // at column 0 of the second row ("world")
+});
+
+test("a long draft wraps at word boundaries, not mid-word", () => {
+  const line = "the quick brown fox jumps";
+  const r = renderEditor(
+    { lines: [line], cursorLine: 0, cursorCol: line.length },
+    { columns: 12, maxRows: 6, color: false }
+  );
+
+  // 12 columns: "the quick br|own" at the edge used to be the break.
+  expect(r.frame.split("\n")).toEqual(["the quick ", "brown fox ", "jumps"]);
+  expect(r.cursorRow).toBe(2);
+  expect(r.cursorCol).toBe(5);
+});
+
+test("the cursor follows a word that moved to the next row", () => {
+  const line = "the quick brown";
+  // Grapheme 12 is the "o" of "brown", which word-wrap puts on row 1, col 2.
+  const r = renderEditor(
+    { lines: [line], cursorLine: 0, cursorCol: 12 },
+    { columns: 12, maxRows: 6, color: false }
+  );
+
+  expect(r.frame.split("\n")).toEqual(["the quick ", "brown"]);
+  expect(r.cursorRow).toBe(1);
+  expect(r.cursorCol).toBe(2);
+});
+
+test("a word wider than the row still breaks at the edge", () => {
+  const r = renderEditor(
+    { lines: ["ab abcdefghijkl"], cursorLine: 0, cursorCol: 0 },
+    { columns: 6, maxRows: 6, color: false }
+  );
+
+  expect(r.frame.split("\n")).toEqual(["ab ", "abcdef", "ghijkl"]);
+});
+
+test("a wide cell after a moved word wraps again instead of overflowing", () => {
+  // " abcd" fills all 5 columns; 👍 needs 2. Moving "abcd" down leaves 4 used,
+  // so the emoji still does not fit and must take a third row — one wrap per
+  // cell would have left a 6-column row in a 5-column box.
+  const r = renderEditor(
+    { lines: [" abcd👍"], cursorLine: 0, cursorCol: 0 },
+    { columns: 5, maxRows: 6, color: false }
+  );
+
+  expect(r.frame.split("\n")).toEqual([" ", "abcd", "👍"]);
+});
+
+test("a space at the edge hangs instead of indenting the next row", () => {
+  // "ab cd" fills all 5 columns; the space after it must not open row 1.
+  const r = renderEditor(
+    { lines: ["ab cd ef"], cursorLine: 0, cursorCol: 5 },
+    { columns: 5, maxRows: 6, color: false }
+  );
+
+  expect(r.frame.split("\n")).toEqual(["ab cd", "ef"]);
+  // The cursor is on that hanging space: parked at the edge of row 0.
+  expect(r.cursorRow).toBe(0);
+  expect(r.cursorCol).toBe(5);
 });

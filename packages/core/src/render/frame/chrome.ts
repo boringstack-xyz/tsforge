@@ -107,55 +107,199 @@ export interface IConsoleTitleOpts {
  */
 export function formatConsoleTitle(opts: IConsoleTitleOpts): string {
   const color = opts.color ?? true;
+  const inner = insetInnerCols(opts.cols);
   const sep = paint(" · ", CONSOLE.muted, color);
-  const leftBits: string[] = [paint("▚ TSFORGE", CONSOLE.bright, color)];
-  const rightBits: string[] = [];
+  const brand = paint(TITLE_BRAND, CONSOLE.bright, color);
+  const rightBits = titleRightBits(opts.info, color);
+  // The brand always stays, so the chips can have everything beside it — but
+  // the expendable ones (tok/s, context %) first step aside for the project
+  // folder, which tells sessions apart; the model, mode and status do not.
+  const essential = visibleWidth(
+    rightBits
+      .filter((b) => b.drop > TITLE_EXPENDABLE_DROP)
+      .map((b) => b.text)
+      .join(sep)
+  );
+  const right = fitTitleBits(
+    rightBits,
+    Math.min(
+      inner - displayWidth(TITLE_BRAND) - TITLE_GAP,
+      Math.max(inner - titleWantedLeft(opts.cwd) - TITLE_GAP, essential)
+    ),
+    sep
+  );
+  const leftBudget = inner - visibleWidth(right) - TITLE_GAP;
+  const left = fitTitleBits(
+    [
+      { text: brand, drop: Number.POSITIVE_INFINITY },
+      ...titlePathBits(opts, leftBudget, color),
+    ],
+    leftBudget,
+    sep
+  );
+
+  return insetX(splitBar(left, right, inner), opts.cols);
+}
+
+const TITLE_BRAND = "▚ TSFORGE";
+/** Minimum blank columns between the left and right halves (see splitBar). */
+const TITLE_GAP = 2;
+/** Right-hand chips at or below this `drop` yield to the project folder. */
+const TITLE_EXPENDABLE_DROP = 2;
+
+/** Last path segment — the project folder. */
+function folderName(cwd: string): string {
+  const parts = cwd.split("/").filter((part) => part.length > 0);
+
+  return parts[parts.length - 1] ?? cwd;
+}
+
+/** Columns the left half needs to show the brand and the whole folder name. */
+function titleWantedLeft(cwd: string): number {
+  const brand = displayWidth(TITLE_BRAND);
+
+  if (cwd.length === 0) {
+    return brand;
+  }
+
+  const name = folderName(cwd);
+  const folder = Math.min(
+    displayWidth(shortPath(cwd)),
+    displayWidth(`…/${name}`)
+  );
+
+  return brand + displayWidth(" · ") + folder;
+}
+
+/** A path shorter than this says nothing — drop it instead of truncating. */
+const TITLE_PATH_MIN_COLS = 8;
+
+/** One chip of the title strip. Lower `drop` goes first when space runs out. */
+interface ITitleBit {
+  readonly text: string;
+  readonly drop: number;
+}
+
+function visibleWidth(text: string): number {
+  return displayWidth(stripSgr(text));
+}
+
+/**
+ * Join as many bits as fit in `budget`, dropping WHOLE bits in `drop` order.
+ * Slicing the joined string instead is what left "TSFO" and "entire wo" on a
+ * narrow terminal: a chip is either readable or it is noise.
+ */
+function fitTitleBits(
+  bits: readonly ITitleBit[],
+  budget: number,
+  sep: string
+): string {
+  let kept = [...bits];
+  const joined = (): string => kept.map((b) => b.text).join(sep);
+
+  while (kept.length > 1 && visibleWidth(joined()) > budget) {
+    const lowest = Math.min(...kept.map((b) => b.drop));
+
+    kept = kept.filter((b) => b.drop !== lowest);
+  }
+
+  return joined();
+}
+
+/** Path then scope. The scope goes first; the path is shortened with `…`
+ *  before it is given up entirely. */
+function titlePathBits(
+  opts: IConsoleTitleOpts,
+  budget: number,
+  color: boolean
+): ITitleBit[] {
+  const bits: ITitleBit[] = [];
 
   if (opts.cwd.length > 0) {
-    leftBits.push(paint(shortPath(opts.cwd), CONSOLE.green, color));
+    const room = budget - displayWidth(TITLE_BRAND) - displayWidth(" · ");
+    const path = fitPath(opts.cwd, room);
+
+    if (path.length > 0) {
+      bits.push({ text: paint(path, CONSOLE.green, color), drop: 2 });
+    }
   }
 
   if (opts.info !== null && opts.info.scope.length > 0) {
-    leftBits.push(paint(opts.info.scope, CONSOLE.muted, color));
+    bits.push({ text: paint(opts.info.scope, CONSOLE.muted, color), drop: 1 });
   }
 
-  if (opts.info !== null) {
-    rightBits.push(paint(shortModel(opts.info.model), CONSOLE.meta, color));
+  return bits;
+}
 
-    if (opts.info.contextWindow > 0) {
-      rightBits.push(
-        paint(`${String(ctxPct(opts.info))}%`, CONSOLE.muted, color)
-      );
-    }
+/**
+ * The most informative form of `cwd` that fits `cols`: the usual short path,
+ * then just the folder name (`…/api`), then that name cut with `…`. The last
+ * segment is the project — it is what the user needs to tell sessions apart.
+ */
+function fitPath(cwd: string, cols: number): string {
+  const full = shortPath(cwd);
 
-    if (opts.info.mode !== undefined && opts.info.mode.length > 0) {
-      rightBits.push(modeChip(opts.info.mode, color));
-    }
-
-    if (opts.info.activity !== undefined && opts.info.activity.length > 0) {
-      rightBits.push(paint(opts.info.activity, CONSOLE.muted, color));
-    } else {
-      rightBits.push(statusChip(opts.info.status, color));
-    }
-
-    if (
-      opts.info.tokensPerSecond !== undefined &&
-      opts.info.tokensPerSecond > 0
-    ) {
-      rightBits.push(
-        paint(`${String(opts.info.tokensPerSecond)}t`, CONSOLE.muted, color)
-      );
-    }
+  if (displayWidth(full) <= cols) {
+    return full;
   }
 
-  return insetX(
-    splitBar(
-      leftBits.join(sep),
-      rightBits.join(sep),
-      insetInnerCols(opts.cols)
-    ),
-    opts.cols
-  );
+  const name = folderName(cwd);
+
+  return clipWithEllipsis(`…/${name}`, cols);
+}
+
+/** `text` if it fits `cols`; else its head plus `…`; empty when too little
+ *  room is left for the result to mean anything. */
+function clipWithEllipsis(text: string, cols: number): string {
+  if (displayWidth(text) <= cols) {
+    return text;
+  }
+
+  if (cols < TITLE_PATH_MIN_COLS) {
+    return "";
+  }
+
+  return `${sliceToWidth(text, cols - 1).text}…`;
+}
+
+/** Live chips, most expendable first: tok/s, context %, model. The mode and
+ *  status chips are what the user acts on, so they go last. */
+function titleRightBits(info: IStatusInfo | null, color: boolean): ITitleBit[] {
+  if (info === null) {
+    return [];
+  }
+
+  const bits: ITitleBit[] = [
+    { text: paint(shortModel(info.model), CONSOLE.meta, color), drop: 3 },
+  ];
+
+  if (info.contextWindow > 0) {
+    bits.push({
+      text: paint(`${String(ctxPct(info))}%`, CONSOLE.muted, color),
+      drop: 2,
+    });
+  }
+
+  if (info.mode !== undefined && info.mode.length > 0) {
+    bits.push({ text: modeChip(info.mode, color), drop: 5 });
+  }
+
+  bits.push({
+    text:
+      info.activity !== undefined && info.activity.length > 0
+        ? paint(info.activity, CONSOLE.muted, color)
+        : statusChip(info.status, color),
+    drop: 4,
+  });
+
+  if (info.tokensPerSecond !== undefined && info.tokensPerSecond > 0) {
+    bits.push({
+      text: paint(`${String(info.tokensPerSecond)}t`, CONSOLE.muted, color),
+      drop: 1,
+    });
+  }
+
+  return bits;
 }
 
 /**

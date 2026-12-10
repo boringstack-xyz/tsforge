@@ -54,6 +54,40 @@ describe("handleFocusKey", () => {
     expect(d.focus.promptFocused).toBe(true);
   });
 
+  test("typing with the rail focused goes to the prompt, not the rail", () => {
+    const d = deps();
+
+    d.focus.tab(true);
+    d.focus.moveSelection(1, 2);
+    expect(d.focus.panelFocused).toBe(true);
+
+    // "j" and "k" are ordinary letters by default: they must reach the editor
+    // and must not move the selection.
+    expect(handleFocusKey("j", d)).toBe("passthrough");
+    expect(d.focus.selection).toBe(1);
+    expect(d.focus.promptFocused).toBe(true);
+    expect(d.focus.panelFocused).toBe(false);
+    expect(d.paints.length).toBe(1);
+  });
+
+  test("arrows still move the selection while the rail is focused", () => {
+    const d = deps();
+
+    d.focus.tab(true);
+    expect(handleFocusKey("\x1b[B", d)).toBe("handled");
+    expect(d.focus.selection).toBe(1);
+    expect(d.focus.panelFocused).toBe(true);
+    expect(handleFocusKey("\x1b[A", d)).toBe("handled");
+    expect(d.focus.selection).toBe(0);
+  });
+
+  test("a printable key with the prompt focused is left alone", () => {
+    const d = deps();
+
+    expect(handleFocusKey("j", d)).toBeNull();
+    expect(d.paints.length).toBe(0);
+  });
+
   test("Esc from panel returns handled", () => {
     const d = deps();
 

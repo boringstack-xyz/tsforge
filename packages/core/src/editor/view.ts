@@ -45,6 +45,77 @@ interface IVisibleWindow {
   clippedBelow: boolean;
 }
 
+/** Display width of `cells` laid out from column 0 (tabs depend on position). */
+function widthOf(cells: readonly string[]): number {
+  let width = 0;
+
+  for (const g of cells) {
+    width += cellWidth(g, width);
+  }
+
+  return width;
+}
+
+/**
+ * Split a logical line into visual rows as `[start, end)` grapheme ranges.
+ *
+ * Breaks at the last space that fits, so a word moves to the next row whole;
+ * the space stays at the end of the row it closes. A single word wider than
+ * the row is still split at the edge — there is nowhere else to break it.
+ * (Breaking at the edge always is what cut "width" into "wid" / "th".)
+ */
+function wrapRanges(
+  cells: readonly string[],
+  columns: number
+): { start: number; end: number }[] {
+  const ranges: { start: number; end: number }[] = [];
+  let start = 0;
+  let width = 0;
+  // Index just past the last space on the current row (0 = no break yet).
+  let breakAt = 0;
+
+  for (let i = 0; i < cells.length; i += 1) {
+    const g = cells[i] ?? "";
+
+    // A space never starts a row: it hangs past the edge of the row it ends
+    // (wrapLine clips it), or the next row would open with a stray indent.
+    // `while`: after moving a word down, a wide cell can still overflow.
+    while (g !== " " && width + cellWidth(g, width) > columns && width > 0) {
+      const end = breakAt > start ? breakAt : i;
+
+      ranges.push({ start, end });
+      start = end;
+      breakAt = 0;
+      width = widthOf(cells.slice(start, i));
+    }
+
+    width += cellWidth(g, width);
+
+    if (g === " ") {
+      breakAt = i + 1;
+    }
+  }
+
+  ranges.push({ start, end: cells.length });
+
+  return ranges;
+}
+
+/** Row text with the spaces that hang past `columns` removed. */
+function clipHangingSpaces(row: readonly string[], columns: number): string {
+  let end = row.length;
+
+  while (
+    end > 0 &&
+    row[end - 1] === " " &&
+    widthOf(row.slice(0, end)) > columns
+  ) {
+    end -= 1;
+  }
+
+  return row.slice(0, end).join("");
+}
+
 /**
  * Wrap a single logical line into visual rows, accounting for grapheme width.
  * Returns array of { text, cursorRow, cursorCol } for rows containing the cursor,
@@ -59,56 +130,26 @@ function wrapLine(
     return [];
   }
 
-  const graphemeList = graphemes(line);
-  const rows: IWrappedRow[] = [];
-  let row = "";
-  // Column width consumed by the current visual row, so wide (CJK/emoji) cells
-  // wrap at the true edge and the cursor column reflects display columns.
-  let rowWidth = 0;
-  let rowCursorCol: number | undefined;
-  let visualRow = 0;
+  const cells = graphemes(line);
+  const ranges = wrapRanges(cells, columns);
+  const last = ranges.length - 1;
 
-  for (let i = 0; i < graphemeList.length; i += 1) {
-    const g = graphemeList[i] ?? "";
-    let w = cellWidth(g, rowWidth);
+  return ranges.map((range, rowIdx) => {
+    // The cursor sits ON a grapheme of this row, or after the final grapheme
+    // of the line (which is the end of the last row).
+    const holdsCursor =
+      (cursorCol >= range.start && cursorCol < range.end) ||
+      (rowIdx === last && cursorCol === cells.length);
 
-    // Wrap before a grapheme that would overflow the row (but never flush an
-    // empty row, so a lone cell wider than `columns` still gets placed).
-    if (rowWidth + w > columns && rowWidth > 0) {
-      rows.push({
-        text: row,
-        cursorRow: rowCursorCol !== undefined ? visualRow : undefined,
-        cursorCol: rowCursorCol,
-      });
-      row = "";
-      rowWidth = 0;
-      rowCursorCol = undefined;
-      visualRow += 1;
-      // A tab's advance depends on the column, so recompute it at the row start.
-      w = cellWidth(g, rowWidth);
-    }
-
-    if (i === cursorCol) {
-      rowCursorCol = rowWidth;
-    }
-
-    row += g;
-    rowWidth += w;
-  }
-
-  // Handle cursor at end of line
-  if (graphemeList.length === cursorCol) {
-    rowCursorCol = rowWidth;
-  }
-
-  // Push final row
-  rows.push({
-    text: row,
-    cursorRow: rowCursorCol !== undefined ? visualRow : undefined,
-    cursorCol: rowCursorCol,
+    return {
+      text: clipHangingSpaces(cells.slice(range.start, range.end), columns),
+      cursorRow: holdsCursor ? rowIdx : undefined,
+      // A cursor on a hanging space parks at the row's edge.
+      cursorCol: holdsCursor
+        ? Math.min(columns, widthOf(cells.slice(range.start, cursorCol)))
+        : undefined,
+    };
   });
-
-  return rows;
 }
 
 /**

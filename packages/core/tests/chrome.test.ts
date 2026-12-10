@@ -15,6 +15,7 @@ import {
 } from "../src/render/frame/chrome";
 import { STYLE } from "../src/render/style";
 import { stripSgr } from "../src/render/frame/ansi-plain";
+import { displayWidth } from "../src/render/width";
 
 describe("formatConsoleTitle", () => {
   test("mode chip: plan is amber outline, normal is light chrome outline", () => {
@@ -57,6 +58,110 @@ describe("formatConsoleTitle", () => {
     expect(normal).not.toContain("[48;2;");
     expect(plan).not.toContain("◆");
     expect(normal).not.toContain("◆");
+  });
+
+  describe("narrow terminals drop whole chips, never half a word", () => {
+    const info = {
+      model: "GLM-5.3-Flash-EXL3",
+      contextTokens: 0,
+      contextWindow: 100,
+      turns: 0,
+      elapsedMs: 0,
+      status: "ready" as const,
+      scope: "entire workspace",
+      mode: "plan",
+      tokensPerSecond: 42,
+    };
+    const title = (cols: number): string =>
+      formatConsoleTitle({
+        info,
+        cwd: "/srv/projects/customers/api.example.io",
+        cols,
+        color: false,
+      });
+    const words = (row: string): string[] =>
+      row.split(/\s+|·/u).filter((w) => w.length > 0);
+
+    test("wide: everything is shown", () => {
+      const row = title(120);
+
+      expect(row).toContain("▚ TSFORGE");
+      expect(row).toContain("…/api.example.io");
+      expect(row).toContain("entire workspace");
+      expect(row).toContain("GLM-5.3-Flash-EXL3");
+      expect(row).toContain("42t");
+    });
+
+    test("the scope goes before the path, and goes whole", () => {
+      const row = title(76);
+
+      expect(row).toContain("▚ TSFORGE");
+      expect(row).toContain("…/api.example.io");
+      expect(row).not.toContain("entire");
+      expect(row).toContain("GLM-5.3-Flash-EXL3");
+    });
+
+    test("a path that no longer fits is shortened with an ellipsis", () => {
+      const row = title(60);
+
+      expect(row).toContain("▚ TSFORGE");
+      // The folder name leads, so what survives is still the project.
+      expect(row).toMatch(/…\/api\.[a-z.]*…/u);
+      expect(row).not.toContain("…/api.example.io");
+    });
+
+    test("tok/s and context % step aside before the folder name is cut", () => {
+      const row = title(66);
+
+      expect(row).toContain("…/api.example.io");
+      expect(row).toContain("GLM-5.3-Flash-EXL3");
+      expect(row).not.toContain("42t");
+      expect(row).not.toContain("0%");
+    });
+
+    test("a short path falls back to its folder name before being cut", () => {
+      const row = formatConsoleTitle({
+        info,
+        cwd: "/srv/api.example.io",
+        cols: 66,
+        color: false,
+      });
+
+      // The whole path (19 columns) no longer fits; the folder (16) does.
+      expect(row).toContain("…/api.example.io");
+      expect(row).not.toContain("/srv/");
+    });
+
+    test("the brand and the mode + status chips survive every width", () => {
+      for (let cols = 40; cols <= 120; cols += 1) {
+        const row = title(cols);
+
+        expect(row).toContain("▚ TSFORGE");
+        expect(row).toContain("PLAN");
+        expect(displayWidth(row)).toBe(cols);
+      }
+    });
+
+    test("no width leaves a chopped word behind", () => {
+      const whole = new Set(
+        words(title(200))
+        // A shortened path is the one deliberate partial — it ends in `…`.
+      );
+
+      for (let cols = 40; cols <= 120; cols += 1) {
+        for (const word of words(title(cols))) {
+          expect(whole.has(word) || word.endsWith("…")).toBe(true);
+        }
+      }
+    });
+
+    test("when the chips alone are too wide, tok/s then % then model go", () => {
+      const row = title(40);
+
+      expect(row).toContain("▚ TSFORGE");
+      expect(row).toContain("PLAN");
+      expect(row).not.toContain("42t");
+    });
   });
 
   test("dense strip: brand+path+scope left, live chips right", () => {
