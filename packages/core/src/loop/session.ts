@@ -3080,6 +3080,12 @@ export class Session {
     }
   }
 
+  /** Thinking on ordinary turns: the active model's own setting
+   *  (models.json `thinking`) when it has one, else this session's default. */
+  private configuredThinking(): boolean | undefined {
+    return this.provider.thinking ?? this.cfg.enableThinking;
+  }
+
   /** Deciding what to build (plan mode, greenfield discovery) — the phase
    *  that thinks even when the session default is thinking-off. */
   private isPlanning(): boolean {
@@ -3491,7 +3497,7 @@ export class Session {
       repairing: false,
       planning: this.isPlanning(),
       activeThinking: undefined,
-      configured: this.cfg.enableThinking,
+      configured: this.configuredThinking(),
     });
 
     this.warming = abort;
@@ -3605,7 +3611,7 @@ export class Session {
       repairing: this.repairing,
       planning: this.isPlanning(),
       activeThinking: this.activeThinking,
-      configured: this.cfg.enableThinking,
+      configured: this.configuredThinking(),
     });
     // PLAN MODE advertises only the read-only tools (+ `run`, whose handler
     // enforces a read-only command allowlist) — the model never sees a write

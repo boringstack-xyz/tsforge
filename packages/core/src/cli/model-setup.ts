@@ -132,6 +132,7 @@ export function providerConfig(entry: IModelEntry): IOpenAICompatibleConfig {
     ...(entry.planThinking === undefined
       ? {}
       : { planThinking: entry.planThinking }),
+    ...(entry.thinking === undefined ? {} : { thinking: entry.thinking }),
     ...(entry.reasoningEffort === undefined
       ? {}
       : { reasoningEffort: entry.reasoningEffort }),

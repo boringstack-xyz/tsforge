@@ -93,6 +93,11 @@ export class OpenAICompatibleProvider implements IProvider {
     return this.cfg.planThinking;
   }
 
+  /** The active model's ordinary-turn thinking setting (undefined = none). */
+  get thinking(): boolean | undefined {
+    return this.cfg.thinking;
+  }
+
   /** The current config — read by the CLI for the model/endpoint status line. */
   get config(): IOpenAICompatibleConfig {
     return this.cfg;
