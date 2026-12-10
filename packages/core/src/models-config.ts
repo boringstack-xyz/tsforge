@@ -45,7 +45,12 @@ export interface IModelEntry {
    *  from ~250k), and compaction keyed to 80% of the advertised figure then
    *  never fires at all. Set it explicitly for self-hosted entries. */
   contextWindow?: number;
-  /** Default thinking mode for this model. */
+  /** Whether this model thinks on ordinary turns. `true` = reason before
+   *  every reply (slower to first token, the reply does not stream until the
+   *  thinking ends); `false` = never on ordinary turns. Omitted = the caller's
+   *  default, which for the interactive REPL is off. Either way the session
+   *  still thinks while repairing gate errors, and while planning unless
+   *  `planThinking` is false. */
   thinking?: boolean;
   /** Think while PLANNING (plan mode, greenfield discovery) — the one phase
    *  that reasons by default even though interactive turns run thinking-off,
@@ -171,7 +176,6 @@ export interface IReviewPanel {
 const LOCAL_DEFAULT: IModelEntry = {
   baseUrl: PROVIDER_DEFAULTS.baseUrl,
   model: PROVIDER_DEFAULTS.model,
-  thinking: true,
 };
 
 /** The default registry used when no models.json exists yet. */
@@ -225,7 +229,7 @@ function assertBooleanFields(name: string, entry: unknown): void {
     return;
   }
 
-  for (const field of ["planThinking"]) {
+  for (const field of ["thinking", "planThinking"]) {
     const value = entry[field];
 
     if (value !== undefined && typeof value !== "boolean") {

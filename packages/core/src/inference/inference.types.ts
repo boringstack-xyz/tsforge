@@ -170,6 +170,9 @@ export interface IProvider {
    *  turn thinking on for planning turns. Read per turn, so a /model switch
    *  takes effect at once. Absent = on. */
   readonly planThinking?: boolean;
+  /** The active model's `thinking` setting (models.json): think on ordinary
+   *  turns or not. Wins over the session's own default. Absent = no opinion. */
+  readonly thinking?: boolean;
 }
 
 export interface IOpenAICompatibleConfig {
@@ -218,6 +221,8 @@ export interface IOpenAICompatibleConfig {
   reasoningEffort?: "low" | "medium" | "high";
   /** Think while planning — see `IModelEntry.planThinking`. Omitted = on. */
   planThinking?: boolean;
+  /** Think on ordinary turns — see `IModelEntry.thinking`. */
+  thinking?: boolean;
   /**
    * OPTIONAL override for guided-decoding (structured tool-call) support. Normally
    * unset: whether `tool_choice` is sent is declared by the resolved reasoning
