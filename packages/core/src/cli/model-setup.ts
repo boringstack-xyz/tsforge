@@ -129,6 +129,9 @@ export function providerConfig(entry: IModelEntry): IOpenAICompatibleConfig {
     // Provider dialect + escape hatches — passed straight through so any
     // OpenAI-ish endpoint (DeepSeek, OpenAI o-series, custom gateways) works.
     ...(entry.reasoning === undefined ? {} : { reasoning: entry.reasoning }),
+    ...(entry.planThinking === undefined
+      ? {}
+      : { planThinking: entry.planThinking }),
     ...(entry.reasoningEffort === undefined
       ? {}
       : { reasoningEffort: entry.reasoningEffort }),

@@ -166,6 +166,10 @@ export interface IProvider {
     messages: IChatMessage[],
     opts?: ICompleteOptions
   ): Promise<IModelResponse>;
+  /** The active model's `planThinking` setting (models.json). `false` = do not
+   *  turn thinking on for planning turns. Read per turn, so a /model switch
+   *  takes effect at once. Absent = on. */
+  readonly planThinking?: boolean;
 }
 
 export interface IOpenAICompatibleConfig {
@@ -212,6 +216,8 @@ export interface IOpenAICompatibleConfig {
   reasoning?: ReasoningStyle | IReasoningProfile;
   /** Reasoning effort for `deepseek`/`deepseek-local`/`openai` styles (maps to `reasoning_effort`). */
   reasoningEffort?: "low" | "medium" | "high";
+  /** Think while planning — see `IModelEntry.planThinking`. Omitted = on. */
+  planThinking?: boolean;
   /**
    * OPTIONAL override for guided-decoding (structured tool-call) support. Normally
    * unset: whether `tool_choice` is sent is declared by the resolved reasoning

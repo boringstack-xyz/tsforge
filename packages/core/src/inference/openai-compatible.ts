@@ -88,6 +88,11 @@ export class OpenAICompatibleProvider implements IProvider {
     this.pinnedThinking = undefined;
   }
 
+  /** The active model's plan-thinking setting (undefined = on). */
+  get planThinking(): boolean | undefined {
+    return this.cfg.planThinking;
+  }
+
   /** The current config — read by the CLI for the model/endpoint status line. */
   get config(): IOpenAICompatibleConfig {
     return this.cfg;

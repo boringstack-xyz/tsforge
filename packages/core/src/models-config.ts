@@ -47,6 +47,13 @@ export interface IModelEntry {
   contextWindow?: number;
   /** Default thinking mode for this model. */
   thinking?: boolean;
+  /** Think while PLANNING (plan mode, greenfield discovery) — the one phase
+   *  that reasons by default even though interactive turns run thinking-off,
+   *  because every later turn executes the plan. `false` keeps this model's
+   *  planning turns thinking-off too: for a model whose template has no
+   *  thinking toggle, one that plans worse with it, or a slow local box where
+   *  the wait is not worth it. Omitted = on. */
+  planThinking?: boolean;
   /** Per-response token cap override. */
   maxTokens?: number;
   /** How this endpoint expresses reasoning on the wire. Either a preset NAME
@@ -206,6 +213,24 @@ function assertNumericFields(name: string, entry: unknown): void {
     ) {
       throw new Error(
         `models.json: model "${name}" field ${field} must be a positive integer`
+      );
+    }
+  }
+}
+
+/** A hand-edited `"planThinking": "false"` (string) is truthy-ish to nothing and
+ *  unequal to `false`, so the switch would silently stay ON. Booleans only. */
+function assertBooleanFields(name: string, entry: unknown): void {
+  if (!isRecord(entry)) {
+    return;
+  }
+
+  for (const field of ["planThinking"]) {
+    const value = entry[field];
+
+    if (value !== undefined && typeof value !== "boolean") {
+      throw new Error(
+        `models.json: model "${name}" field ${field} must be true or false`
       );
     }
   }
@@ -536,6 +561,7 @@ export function parseModelsConfig(raw: unknown): IModelsConfig {
     }
 
     assertNumericFields(name, entry);
+    assertBooleanFields(name, entry);
     assertKeyFields(name, entry);
     assertBaseUrl(name, entry);
     assertImageApi(name, entry);

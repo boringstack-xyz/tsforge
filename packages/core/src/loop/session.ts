@@ -3083,7 +3083,12 @@ export class Session {
   /** Deciding what to build (plan mode, greenfield discovery) — the phase
    *  that thinks even when the session default is thinking-off. */
   private isPlanning(): boolean {
-    return (this.planMode || this.greenfieldMode) && flags.planThinking();
+    return (
+      (this.planMode || this.greenfieldMode) &&
+      flags.planThinking() &&
+      // The active model's own switch (models.json `planThinking`).
+      this.provider.planThinking !== false
+    );
   }
 
   /** Latched once the session is known to research, so the per-request check
