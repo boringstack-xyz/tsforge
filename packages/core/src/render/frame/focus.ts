@@ -73,28 +73,22 @@ export class PaneFocus {
   }
 
   /**
-   * Ctrl+G: hide ↔ show the Tasks rail. Showing with items focuses the panel
-   * (Esc returns to the prompt). Hiding sets userCollapsed so soft checklist
-   * refreshes cannot force the rail back open.
+   * Ctrl+G: hide ↔ show the rail column.
+   *
+   * `userCollapsed` is the ONLY thing that decides whether the column is on
+   * screen (the layout reads it directly), so the toggle flips exactly that.
+   * It used to branch on `panel === "hidden"` as well — but `panel` is also
+   * "hidden" whenever the rail merely has no items, while the column is still
+   * drawn. On an empty rail every Ctrl+G therefore took the "open it" branch
+   * and the visible column never went away.
+   *
+   * Showing with items focuses the panel (Esc or typing returns to the prompt).
    */
   togglePanel(hasItems: boolean): FocusAction {
     if (!this.userCollapsed) {
-      if (this.panel !== "hidden") {
-        this.userCollapsed = true;
-        this.panel = "hidden";
-        this.active = "prompt";
-
-        return "changed";
-      }
-
-      // Auto-hidden (no checklist yet) — first Ctrl+G opens, don't arm collapse.
-      if (hasItems) {
-        this.panel = "visibleFocused";
-        this.active = "panel";
-      } else {
-        this.panel = "visibleUnfocused";
-        this.active = "prompt";
-      }
+      this.userCollapsed = true;
+      this.panel = "hidden";
+      this.active = "prompt";
 
       return "changed";
     }
@@ -105,7 +99,7 @@ export class PaneFocus {
       this.panel = "visibleFocused";
       this.active = "panel";
     } else {
-      this.panel = "visibleUnfocused";
+      this.panel = "hidden";
       this.active = "prompt";
     }
 

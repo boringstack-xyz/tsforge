@@ -2,15 +2,31 @@ import { test, expect, describe } from "bun:test";
 import { PaneFocus } from "../src/render/frame/focus";
 
 describe("PaneFocus", () => {
-  test("togglePanel opens auto-hidden rail on first Ctrl+G", () => {
+  test("the first Ctrl+G hides an empty rail; the second brings it back", () => {
     const f = new PaneFocus();
 
+    // Landing state: no items, but the column is on screen (the layout draws
+    // it whenever userCollapsed is false).
     expect(f.panel).toBe("hidden");
     expect(f.userCollapsed).toBe(false);
 
     expect(f.togglePanel(false)).toBe("changed");
-    expect(f.panel).toBe("visibleUnfocused");
+    expect(f.userCollapsed).toBe(true);
+
+    expect(f.togglePanel(false)).toBe("changed");
     expect(f.userCollapsed).toBe(false);
+    // Nothing to select, so focus stays on the prompt.
+    expect(f.active).toBe("prompt");
+    expect(f.panelFocused).toBe(false);
+  });
+
+  test("an empty rail stays hidden across content syncs until Ctrl+G", () => {
+    const f = new PaneFocus();
+
+    f.togglePanel(false);
+    f.syncHasItems(false);
+    f.syncHasItems(false);
+    expect(f.userCollapsed).toBe(true);
   });
 
   test("togglePanel hides and shows (Ctrl+G visibility)", () => {
@@ -131,7 +147,7 @@ describe("PaneFocus", () => {
 
     // Ctrl+G is the only way back.
     expect(f.togglePanel(false)).toBe("changed");
-    expect(f.panel).toBe("visibleUnfocused");
     expect(f.userCollapsed).toBe(false);
+    expect(f.active).toBe("prompt");
   });
 });

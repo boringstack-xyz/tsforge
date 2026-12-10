@@ -129,3 +129,61 @@ test("streaming a partial line updates the tail without duplicating rows", () =>
 
   expect(sb.visible()).toEqual(cold.visible());
 });
+
+test("the scrollbar is proportional while following, not a full track", () => {
+  const sb = new Scrollback(5_000, 10);
+
+  sb.setWrapCols(80);
+
+  for (let i = 0; i < 100; i += 1) {
+    sb.append(`line ${String(i)}\n`);
+  }
+
+  const live = sb.metrics();
+
+  expect(live.following).toBe(true);
+  expect(live.total).toBe(100);
+  expect(live.viewport).toBe(10);
+  // Pinned to the bottom: offset is the last possible one.
+  expect(live.offset).toBe(90);
+
+  // Scrolling by one row must not change the size of the content — the thumb
+  // only moves. (It used to jump from "viewport + 1" to the real total.)
+  sb.scroll(1);
+  expect(sb.metrics().total).toBe(live.total);
+});
+
+test("a head trim keeps the wrap cache equal to a from-scratch wrap", () => {
+  const capacity = 20;
+  const sb = new Scrollback(capacity, 5);
+
+  sb.setWrapCols(12);
+  // Build the cache, then push far past capacity + slack so a trim batch runs
+  // with the cache warm.
+  sb.append("first line that is long enough to wrap twice\n");
+  sb.scroll(1);
+  sb.visible();
+
+  const feed = (target: Scrollback): void => {
+    for (let i = 0; i < capacity + 300; i += 1) {
+      target.append(`row ${String(i)} wraps onto a second line\n`);
+    }
+  };
+
+  feed(sb);
+
+  const reference = new Scrollback(capacity, 5);
+
+  reference.setWrapCols(12);
+  reference.append("first line that is long enough to wrap twice\n");
+  feed(reference);
+  // The reference never built a cache before the trim, so its rows come from a
+  // single from-scratch wrap of the surviving lines.
+  reference.scroll(3);
+  sb.follow();
+  sb.scroll(3);
+
+  expect(sb.length).toBe(reference.length);
+  expect(sb.metrics().total).toBe(reference.metrics().total);
+  expect(sb.visible()).toEqual(reference.visible());
+});

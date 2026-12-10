@@ -1,6 +1,27 @@
-import { STYLE, paint } from "../style";
+import { RESET, STYLE, paint } from "../style";
 import { displayWidth, sliceToWidth } from "../width";
 import { stripSgr } from "./ansi-plain";
+
+const ESC = String.fromCharCode(27);
+/** Sticky: match one SGR code AT an index (no slicing per character). */
+const SGR_AT = new RegExp(`${ESC}\\[[0-9;]*m`, "uy");
+const SGR_RESETS: ReadonlySet<string> = new Set([`${ESC}[0m`, `${ESC}[m`]);
+
+/** The SGR code starting at `index`, or null when a visible char is there. */
+function sgrAt(text: string, index: number): string | null {
+  if (text[index] !== ESC) {
+    return null;
+  }
+
+  SGR_AT.lastIndex = index;
+
+  return SGR_AT.exec(text)?.[0] ?? null;
+}
+
+/** Codes still in effect after `code` joins `active` (a reset clears them). */
+function nextActive(active: readonly string[], code: string): string[] {
+  return SGR_RESETS.has(code) ? [] : [...active, code];
+}
 
 /** Left-rail prefixes that must repeat on every soft-wrapped continuation row. */
 const HANG_PREFIX = /^(│ {2}|│ |▌ {2}|▌ |\| {2}|\| )/;
@@ -40,6 +61,15 @@ export function wrapAnsiLine(line: string, cols: number): string[] {
     return [""];
   }
 
+  // Card top / bottom rules are one elastic run of `─`: resize it rather than
+  // wrap it. Wrapped, a rule drawn for a wider pane became two or three ragged
+  // rows of dashes; left alone on a wider pane it stopped short of the card.
+  const rule = refitCardRule(line, plain, cols);
+
+  if (rule !== null) {
+    return [rule];
+  }
+
   const boxed = parseBoxedRow(plain);
   const railCode = boxedRailCode(line);
 
@@ -58,31 +88,282 @@ export function wrapAnsiLine(line: string, cols: number): string[] {
   }
 
   if (boxed !== null) {
-    const inner = Math.max(1, cols - boxed.leftCols - boxed.rightCols);
-    const bodyRows = wrapPlainWords(boxed.body, inner);
-    const leftPad = boxed.left.slice(1); // spaces after the glyph
-    const left = paint("│", railCode, true) + leftPad;
-    const right = paint("│", railCode, true);
-
-    return bodyRows.map((row) => {
-      if (row.length === 0) {
-        return atomicBoxedPad(cols, railCode);
-      }
-
-      const pad = Math.max(0, inner - displayWidth(row));
-
-      return `${left}${row}${" ".repeat(pad)}${right}`;
-    });
+    return wrapBoxedRow(line, boxed, cols, railCode);
   }
 
-  const hang = HANG_PREFIX.exec(plain);
-  const prefix = hang?.[1] ?? "";
-  const prefixCols = displayWidth(prefix);
-  const body = prefix.length > 0 ? plain.slice(prefix.length) : plain;
-  const inner = Math.max(1, cols - prefixCols);
-  const bodyRows = wrapPlainWords(body, inner);
+  return wrapHangingRow(line, plain, cols);
+}
 
-  return bodyRows.map((row) => `${prefix}${row}`);
+/** A closed card row too wide for `cols`: wrap the body, keep both rails. */
+function wrapBoxedRow(
+  line: string,
+  boxed: IBoxedRow,
+  cols: number,
+  railCode: string
+): string[] {
+  const inner = Math.max(1, cols - boxed.leftCols - boxed.rightCols);
+  const bodyAnsi = extractBoxedBodyAnsi(line, boxed.left.length);
+  const leftPad = boxed.left.slice(1); // spaces after the glyph
+  const left = paint("│", railCode, true) + leftPad;
+  const right = paint("│", railCode, true);
+  // A rule nested in the card (a tool box, a table edge) shrinks to the inner
+  // width instead of hard-breaking into rows of dashes.
+  const nestedRule = shrinkRuleTail(bodyAnsi, boxed.body, inner);
+  // Mirror the left pad on the right, as the card renderer does, so wrapped
+  // text never runs flush against the right rail.
+  const textCols = Math.max(1, inner - leftPad.length);
+  const plainRows =
+    nestedRule === null
+      ? wrapPlainWords(boxed.body, textCols)
+      : [stripSgr(nestedRule)];
+  const ansiRows =
+    nestedRule === null
+      ? (projectSgr(bodyAnsi, plainRows, []) ?? plainRows)
+      : [nestedRule];
+
+  return plainRows.map((row, i) => {
+    if (row.length === 0) {
+      return atomicBoxedPad(cols, railCode);
+    }
+
+    const pad = Math.max(0, inner - displayWidth(row));
+
+    return `${left}${ansiRows[i] ?? row}${" ".repeat(pad)}${right}`;
+  });
+}
+
+/** An open row too wide for `cols`: wrap, repeating a card rail if it has one. */
+function wrapHangingRow(line: string, plain: string, cols: number): string[] {
+  const hang = HANG_PREFIX.exec(plain);
+
+  if (hang === null) {
+    return wrapIndentedRow(line, plain, cols);
+  }
+
+  const prefix = hang[1] ?? "";
+  const inner = Math.max(1, cols - displayWidth(prefix));
+  const bodyRows = wrapPlainWords(plain.slice(prefix.length), inner);
+  const split = splitAtVisible(line, prefix.length);
+  const styled = projectSgr(split.tail, bodyRows, split.active);
+
+  if (styled === null) {
+    return bodyRows.map((row) => `${prefix}${row}`);
+  }
+
+  return styled.map((row) => `${split.head}${row}`);
+}
+
+/** Leading spaces, then an optional one-glyph bullet (`● `, `⚠ `, `- `). */
+const INDENT_AND_BULLET = /^( *)([^\sA-Za-z0-9] )?/u;
+
+/**
+ * A plain (rail-less) row too wide for `cols`. The first row keeps its own
+ * indent; continuation rows hang under the text — past the bullet when there
+ * is one. The word wrap alone swallowed leading spaces, so a wrapped notice
+ * jumped out to column 0 and its second line started under the bullet's margin.
+ */
+function wrapIndentedRow(line: string, plain: string, cols: number): string[] {
+  const match = INDENT_AND_BULLET.exec(plain);
+  const indent = (match?.[1] ?? "").length;
+  const hangCols = indent + displayWidth(match?.[2] ?? "");
+  // An indent that eats most of the row would leave no room to wrap into.
+  const usable = hangCols * 2 <= cols;
+  const first = usable ? indent : 0;
+  const rest = usable ? hangCols : 0;
+  const bodyRows = wrapPlainWords(plain.slice(first), Math.max(1, cols - rest));
+  const split = splitAtVisible(line, first);
+  const styled = projectSgr(split.tail, bodyRows, split.active) ?? bodyRows;
+
+  return styled.map((row, i) =>
+    i === 0 ? `${split.head}${row}` : `${" ".repeat(rest)}${row}`
+  );
+}
+
+/**
+ * Split `line` after its first `visible` printable characters. `active` is the
+ * SGR state the head leaves behind, so the tail can be wrapped on its own.
+ */
+function splitAtVisible(
+  line: string,
+  visible: number
+): { head: string; tail: string; active: string[] } {
+  let active: string[] = [];
+  let seen = 0;
+  let i = 0;
+
+  while (i < line.length && seen < visible) {
+    const code = sgrAt(line, i);
+
+    if (code === null) {
+      seen += 1;
+      i += 1;
+    } else {
+      active = nextActive(active, code);
+      i += code.length;
+    }
+  }
+
+  return { head: line.slice(0, i), tail: line.slice(i), active };
+}
+
+/**
+ * Put the SGR codes of `ansi` back onto `plainRows` — the rows a plain-text
+ * wrap produced from `stripSgr(ansi)`. Every row is self-contained: it reopens
+ * the codes in effect where it starts and resets what it leaves open, so a
+ * colour never bleeds into the pane chrome and never dies at the first wrap.
+ *
+ * The wrap only ever drops spaces (at a break), so the two are aligned by
+ * walking them together. Returns null if they do not line up — the caller then
+ * falls back to the plain rows, which is the old behaviour.
+ *
+ * `inherited` is the state already in effect before `ansi` (a card rail that
+ * the caller repeats in front of every row).
+ */
+function projectSgr(
+  ansi: string,
+  plainRows: readonly string[],
+  inherited: readonly string[]
+): string[] | null {
+  const out: string[] = [];
+  const open = (active: readonly string[]): string =>
+    out.length === 0
+      ? ""
+      : `${inherited.length > 0 ? RESET : ""}${active.join("")}`;
+  let active: string[] = [...inherited];
+  let row = 0;
+  let pos = 0;
+  let cur = "";
+
+  const closeRow = (): void => {
+    out.push(active.length > 0 ? `${cur}${RESET}` : cur);
+    row += 1;
+    pos = 0;
+    cur = open(active);
+  };
+
+  for (let i = 0; i < ansi.length;) {
+    const code = sgrAt(ansi, i);
+
+    if (code !== null) {
+      cur += code;
+      active = nextActive(active, code);
+      i += code.length;
+      continue;
+    }
+
+    const ch = ansi[i] ?? "";
+
+    i += 1;
+
+    // Current row is used up: the char either starts the next non-empty row
+    // or is a space the wrap dropped at the break.
+    while (
+      pos >= (plainRows[row]?.length ?? 0) &&
+      plainRows[nextFilledRow(plainRows, row)]?.[0] === ch
+    ) {
+      closeRow();
+    }
+
+    if (plainRows[row]?.[pos] === ch) {
+      cur += ch;
+      pos += 1;
+    } else if (ch !== " ") {
+      return null;
+    }
+  }
+
+  while (row < plainRows.length) {
+    if (pos < (plainRows[row]?.length ?? 0)) {
+      return null;
+    }
+
+    closeRow();
+  }
+
+  return out;
+}
+
+/** Index of the first non-empty row after `row` (or one past the end). */
+function nextFilledRow(rows: readonly string[], row: number): number {
+  let next = row + 1;
+
+  while (next < rows.length && (rows[next]?.length ?? 0) === 0) {
+    next += 1;
+  }
+
+  return next;
+}
+
+/** Closing card rule: `└────┘` (or open `└────`). */
+const CARD_BOTTOM = /^[└╰]─+[┘╯]?$/u;
+/** Card top rule: a role badge, then the hairline, then `┐`. */
+const CARD_TOP = /^[^─│┌┬┼├└╰]+─+[┐╮]$/u;
+/** Title-tabbed box top: `┌─ title ─────`. */
+const BOX_TOP = /^┌─ .*? ─+$/u;
+/** Any text that ends in a run of `─`, optionally closed by a corner. */
+const RULE_TAIL = /^(.*?)(─{3,})([┐┘╮╯┤]?)$/u;
+
+/**
+ * Resize the trailing `─` run of a card rule so the row is exactly `cols`
+ * wide. Null when the line is not a card rule (or its fixed part cannot fit).
+ */
+function refitCardRule(
+  line: string,
+  plain: string,
+  cols: number
+): string | null {
+  if (
+    !CARD_BOTTOM.test(plain) &&
+    !CARD_TOP.test(plain) &&
+    !BOX_TOP.test(plain)
+  ) {
+    return null;
+  }
+
+  return resizeRuleTail(line, plain, cols);
+}
+
+/** Shrink (never grow) a rule that is wider than `cols`; null if not a rule. */
+function shrinkRuleTail(
+  line: string,
+  plain: string,
+  cols: number
+): string | null {
+  if (displayWidth(plain) <= cols) {
+    return null;
+  }
+
+  return resizeRuleTail(line, plain, cols);
+}
+
+/** Rewrite the last `─` run of `line` so its visible width becomes `cols`. */
+function resizeRuleTail(
+  line: string,
+  plain: string,
+  cols: number
+): string | null {
+  const match = RULE_TAIL.exec(plain);
+
+  if (match === null) {
+    return null;
+  }
+
+  const fixed = displayWidth(match[1] ?? "") + displayWidth(match[3] ?? "");
+  const dashes = cols - fixed;
+  const end = line.lastIndexOf("─") + 1;
+  let start = end;
+
+  while (start > 0 && line[start - 1] === "─") {
+    start -= 1;
+  }
+
+  // The run must be one unbroken span in the styled line too, or the slice
+  // below would leave part of it behind.
+  if (dashes < 1 || end - start !== (match[2] ?? "").length) {
+    return null;
+  }
+
+  return `${line.slice(0, start)}${"─".repeat(dashes)}${line.slice(end)}`;
 }
 
 /**
@@ -159,14 +440,16 @@ function extractBoxedBodyAnsi(line: string, leftPlainLen: number): string {
   return line.slice(start, end).trimEnd();
 }
 
-/** Detect a closed card row: `│ … │`. */
-function parseBoxedRow(plain: string): {
+interface IBoxedRow {
   left: string;
   right: string;
   leftCols: number;
   rightCols: number;
   body: string;
-} | null {
+}
+
+/** Detect a closed card row: `│ … │`. */
+function parseBoxedRow(plain: string): IBoxedRow | null {
   if (!plain.startsWith("│") || !plain.endsWith("│") || plain.length < 2) {
     return null;
   }

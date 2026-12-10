@@ -13,10 +13,124 @@ describe("wrapAnsiLine", () => {
     expect(wrapAnsiLine("abcdefghij", 4)).toEqual(["abcd", "efgh", "ij"]);
   });
 
-  test("overflow drops SGR and wraps plain text", () => {
+  test("overflow keeps SGR on every wrapped row, each row self-contained", () => {
     const red = "\x1b[31mabcdefgh\x1b[0m";
 
-    expect(wrapAnsiLine(red, 3)).toEqual(["abc", "def", "gh"]);
+    expect(wrapAnsiLine(red, 3)).toEqual([
+      "\x1b[31mabc\x1b[0m",
+      "\x1b[31mdef\x1b[0m",
+      "\x1b[31mgh\x1b[0m",
+    ]);
+  });
+
+  test("a style that starts mid-line carries onto the rows it spans, and stops", () => {
+    const line = "plain \x1b[1mbold words here\x1b[0m then plain again";
+    const rows = wrapAnsiLine(line, 11);
+
+    expect(rows.map(stripSgr)).toEqual([
+      "plain bold",
+      "words here",
+      "then plain",
+      "again",
+    ]);
+    // Row 0 opens bold itself; row 1 must reopen it; rows after the reset must
+    // carry no code at all.
+    expect(rows[0]).toBe("plain \x1b[1mbold\x1b[0m");
+    expect(rows[1]).toBe("\x1b[1mwords here\x1b[0m");
+    expect(rows[2]).toBe("then plain");
+    expect(rows[3]).toBe("again");
+  });
+
+  test("wrapped rows inside a closed card keep the body colour", () => {
+    const chrome = "\x1b[38;2;82;82;91m";
+    const reset = "\x1b[0m";
+    const green = "\x1b[32m";
+    const row = `${chrome}│${reset}  ${green}hello wonderful world${reset}   ${chrome}│${reset}`;
+    const rows = wrapAnsiLine(row, 16);
+
+    expect(rows.map(stripSgr)).toEqual([
+      "│  hello       │",
+      "│  wonderful   │",
+      "│  world       │",
+    ]);
+
+    for (const r of rows) {
+      expect(r).toContain(green);
+    }
+  });
+
+  test("a wrapped notice keeps its indent, its style, and hangs under the text", () => {
+    const bold = "\x1b[1m";
+    const reset = "\x1b[0m";
+    // The shape renderToolEvent emits: two-space indent, bullet, bold text.
+    const notice = `  ${bold}● MCP server 'linear' failed to connect: connect timed out after 8000ms${reset}`;
+    const rows = wrapAnsiLine(notice, 40);
+
+    expect(rows.map(stripSgr)).toEqual([
+      "  ● MCP server 'linear' failed to",
+      "    connect: connect timed out after",
+      "    8000ms",
+    ]);
+
+    for (const row of rows) {
+      expect(row).toContain(bold);
+    }
+  });
+
+  test("an indented continuation line keeps its indent when it wraps again", () => {
+    expect(wrapAnsiLine("        explore, research, review-lens", 24)).toEqual([
+      "        explore,",
+      "        research,",
+      "        review-lens",
+    ]);
+  });
+
+  test("an indent too deep for the width is dropped rather than squeezing text", () => {
+    expect(wrapAnsiLine("            ab cd ef", 14)).toEqual(["ab cd ef"]);
+  });
+
+  test("a card bottom rule is resized to the pane, never wrapped", () => {
+    const chrome = "\x1b[38;2;82;82;91m";
+    const reset = "\x1b[0m";
+    const bottom = `${chrome}└${"─".repeat(38)}┘${reset}`;
+
+    // Narrower pane: one row, exactly as wide as the pane.
+    expect(wrapAnsiLine(bottom, 20)).toEqual([
+      `${chrome}└${"─".repeat(18)}┘${reset}`,
+    ]);
+    // Wider pane: it grows with the card instead of stopping short.
+    expect(wrapAnsiLine(bottom, 50)).toEqual([
+      `${chrome}└${"─".repeat(48)}┘${reset}`,
+    ]);
+  });
+
+  test("a card top rule keeps its badge and resizes the hairline", () => {
+    const badge = "\x1b[7m AGENT \x1b[0m";
+    const chrome = "\x1b[38;2;82;82;91m";
+    const reset = "\x1b[0m";
+    const top = `${badge}${chrome}${"─".repeat(30)}${reset}${chrome}┐${reset}`;
+    const rows = wrapAnsiLine(top, 20);
+
+    expect(rows).toHaveLength(1);
+    expect(stripSgr(rows[0] ?? "")).toBe(` AGENT ${"─".repeat(12)}┐`);
+    expect(rows[0]).toContain(badge);
+  });
+
+  test("a table edge is not mistaken for a card rule", () => {
+    // Fits: left exactly as drawn (stretching one column would break the grid).
+    expect(wrapAnsiLine("┌───┬───┐", 20)).toEqual(["┌───┬───┐"]);
+    expect(wrapAnsiLine("└───┴───┘", 20)).toEqual(["└───┴───┘"]);
+  });
+
+  test("a short plain divider is not stretched", () => {
+    expect(wrapAnsiLine("─────", 20)).toEqual(["─────"]);
+  });
+
+  test("a rule nested in a card row shrinks to the inner width", () => {
+    const rows = wrapAnsiLine(`│  ┌─ run ${"─".repeat(40)}  │`, 24);
+
+    expect(rows).toHaveLength(1);
+    expect(stripSgr(rows[0] ?? "")).toBe(`│  ┌─ run ${"─".repeat(13)}│`);
   });
 
   test("prefers wrapping at spaces", () => {

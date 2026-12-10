@@ -11,6 +11,7 @@ Import pattern (scripts run as `python3 scripts/e2e-foo.py`):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
     from ptyharness import read_until, start_stub_server, spawn_pty, ...
 """
+import codecs
 import fcntl
 import json
 import os
@@ -29,6 +30,21 @@ DEFAULT_MODEL = "stub-model"
 
 
 # --- byte-stream polling ------------------------------------------------------
+
+
+_DECODERS = {}
+
+
+def _decoder_for(fd):
+    """One incremental UTF-8 decoder per PTY. A read can end in the middle of a
+    multi-byte character (every box-drawing glyph is three bytes); decoding each
+    chunk on its own turned that glyph into three U+FFFD, which shifted the rest
+    of the row and made a correct frame look torn."""
+    dec = _DECODERS.get(fd)
+    if dec is None:
+        dec = codecs.getincrementaldecoder("utf-8")("replace")
+        _DECODERS[fd] = dec
+    return dec
 
 
 def read_until(fd, marker, timeout, buf=""):
@@ -52,7 +68,7 @@ def read_until(fd, marker, timeout, buf=""):
                 return False, buf
             if not data:
                 return False, buf
-            buf += data.decode("utf-8", "replace")
+            buf += _decoder_for(fd).decode(data)
             if marker(buf):
                 return True, buf
     return False, buf
@@ -240,6 +256,9 @@ def reap(pid, master, exit_cmd=b"/exit\r"):
         except OSError:
             pass
         wait_for(lambda: not alive(pid), 0.5)
+    # File descriptor numbers are reused; a stale decoder must not carry a
+    # half-read character into the next PTY.
+    _DECODERS.pop(master, None)
     try:
         os.kill(pid, 9)
     except ProcessLookupError:
@@ -262,6 +281,7 @@ class VirtualScreen:
         self.grid = [[" "] * cols for _ in range(rows)]
         self.row = 0
         self.col = 0
+        self.wrap_pending = False
 
     def feed(self, data):
         i = 0
@@ -299,6 +319,8 @@ class VirtualScreen:
             i = j + 1
 
     def _csi(self, params, cmd):
+        if cmd in ("H", "f", "J"):
+            self.wrap_pending = False
         parts = [p for p in params.replace("?", "").split(";") if p != ""]
         nums = [int(p) for p in parts if p.isdigit()]
         if cmd in ("H", "f"):
@@ -342,23 +364,35 @@ class VirtualScreen:
 
     def _plain(self, ch):
         if ch == "\r":
+            self.wrap_pending = False
             self.col = 0
             return
         if ch == "\n":
+            self.wrap_pending = False
             self.row = min(self.rows - 1, self.row + 1)
             self.col = 0
             return
         if ch == "\x08":
+            self.wrap_pending = False
             self.col = max(0, self.col - 1)
             return
         if ord(ch) < 32:
             return
-        if 0 <= self.row < self.rows and 0 <= self.col < self.cols:
-            self.grid[self.row][self.col] = ch
-        self.col += 1
-        if self.col >= self.cols:
+        # Deferred wrap, as every real terminal does it: a character written in
+        # the last column leaves the cursor ON that column with a wrap pending,
+        # and only the NEXT printable character moves to the following row.
+        # Wrapping eagerly put the cursor on the next row early, so the erase
+        # that follows each full-width pane row blanked the row below it.
+        if self.wrap_pending:
+            self.wrap_pending = False
             self.col = 0
             self.row = min(self.rows - 1, self.row + 1)
+        if 0 <= self.row < self.rows and 0 <= self.col < self.cols:
+            self.grid[self.row][self.col] = ch
+        if self.col >= self.cols - 1:
+            self.wrap_pending = True
+        else:
+            self.col += 1
 
     def text(self):
         lines = ["".join(row).rstrip() for row in self.grid]

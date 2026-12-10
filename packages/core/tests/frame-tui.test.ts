@@ -161,7 +161,9 @@ describe("Scrollback", () => {
     const live = sb.metrics();
 
     expect(live.following).toBe(true);
-    expect(live.total).toBeGreaterThan(live.viewport);
+    // The real row count while following, not a `viewport + 1` stand-in.
+    expect(live.total).toBe(3);
+    expect(live.offset).toBe(1);
 
     sb.scroll(1);
     const up = sb.metrics();
@@ -1256,6 +1258,34 @@ describe("PaneScreen", () => {
     expect(panes.focusState.panel).toBe("visibleFocused");
     expect(panes.focusState.panelFocused).toBe(true);
     expect(panes.focusState.userCollapsed).toBe(false);
+    expect(panes.mainInnerCols()).toBe(withRail);
+  });
+
+  test("Ctrl+G hides and restores the EMPTY rail on screen", () => {
+    const term = new FakeTerm();
+    const panes = new PaneScreen(term, 24, 100);
+
+    const screenText = (): string => {
+      const screen = new VirtualScreen(24, 100);
+
+      screen.feed(term.text());
+
+      return screen.text();
+    };
+
+    panes.enter();
+    // Landing state: nothing in the worklist, the rail shows its placeholder.
+    expect(screenText()).toContain("Tasks");
+    expect(screenText()).toContain("approve a plan");
+    const withRail = panes.mainInnerCols();
+
+    expect(panes.handleKey("\x07")).toBe("handled");
+    expect(screenText()).not.toContain("Tasks");
+    expect(screenText()).not.toContain("approve a plan");
+    expect(panes.mainInnerCols()).toBeGreaterThan(withRail);
+
+    expect(panes.handleKey("\x07")).toBe("handled");
+    expect(screenText()).toContain("Tasks");
     expect(panes.mainInnerCols()).toBe(withRail);
   });
 

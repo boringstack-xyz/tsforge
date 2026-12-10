@@ -32,8 +32,11 @@ export const DEFAULT_TUI_KEYBINDINGS: Readonly<
   "pane.cycleSurface": ["f6", "ctrl+shift+g"],
   "pane.focus": ["tab"],
   "pane.unfocus": ["escape"],
-  "pane.moveUp": ["up", "k"],
-  "pane.moveDown": ["down", "j"],
+  // Arrows only. `k`/`j` used to be defaults too, but Ctrl+G focuses the rail
+  // when it shows, so every "j" and "k" the user then typed moved the selection
+  // instead of reaching the prompt. Vim keys are opt-in via `tui.keybindings`.
+  "pane.moveUp": ["up"],
+  "pane.moveDown": ["down"],
   "keymap.show": ["?"],
 };
 

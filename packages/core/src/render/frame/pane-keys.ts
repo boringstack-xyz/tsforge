@@ -134,7 +134,34 @@ export function handleFocusKey(
     return tab;
   }
 
-  return handlePanelNav(seq, deps);
+  return handlePanelNav(seq, deps) ?? handleTypingWhileFocused(seq, deps);
+}
+
+/** A single printable character (not a control byte or an escape sequence). */
+function isPrintableKey(seq: string): boolean {
+  const code = seq.codePointAt(0);
+
+  return code !== undefined && code >= 0x20 && code !== 0x7f;
+}
+
+/**
+ * Typing always belongs to the prompt. With the rail focused, a printable key
+ * that is not bound to a rail action hands focus back and is passed through,
+ * so the character lands in the draft instead of typing "into" the rail.
+ */
+function handleTypingWhileFocused(
+  seq: string,
+  deps: IPaneKeyDeps
+): PaneKeyResult | null {
+  if (!deps.focus.panelFocused || !isPrintableKey(seq)) {
+    return null;
+  }
+
+  if (deps.focus.focusPrompt() === "changed") {
+    deps.paint();
+  }
+
+  return "passthrough";
 }
 
 /**

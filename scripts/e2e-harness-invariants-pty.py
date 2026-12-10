@@ -160,19 +160,29 @@ def scenario_ctrl_g(port):
     pid, master, got, buf = boot(port, work)
     try:
         t.check("boots into plan mode", got)
+        # The landing rail is EMPTY ("approve a plan / to fill this list") —
+        # the state where Ctrl+G used to do nothing at all. The old checks
+        # here passed whenever "TSFORGE" was still on screen, so they could
+        # not see that.
+        buf = drain(master, 1.0, buf)
         before = visible_text(buf, rows=ROWS, cols=COLS)
+        t.check("the Tasks rail is on screen at idle", "Tasks" in before)
+
         os.write(master, b"\x07")
         buf = drain(master, 1.2, buf)
-        after = visible_text(buf, rows=ROWS, cols=COLS)
+        hidden = visible_text(buf, rows=ROWS, cols=COLS)
         t.check("process still alive after Ctrl+G", alive(pid))
+        t.check("Ctrl+G hides the rail", "Tasks" not in hidden)
+        t.check("the frame survives the toggle", "TSFORGE" in hidden)
         t.check(
-            "Ctrl+G changed the pane (or kept TSFORGE chrome)",
-            "TSFORGE" in after,
+            "Ctrl+G was not typed into the prompt",
+            "describe a task" in hidden,
         )
-        t.check(
-            "Ctrl+G was not typed into the prompt as a glyph",
-            after.count(before) != 1 or "TSFORGE" in after,
-        )
+
+        os.write(master, b"\x07")
+        buf = drain(master, 1.2, buf)
+        shown = visible_text(buf, rows=ROWS, cols=COLS)
+        t.check("a second Ctrl+G brings the rail back", "Tasks" in shown)
     finally:
         reap(pid, master)
     return t.finish()
