@@ -41,7 +41,7 @@
   "devDependencies": {
     "@ast-grep/cli": "^0.45.0",
     "@axe-core/playwright": "^4.11.3",
-    "@eslint-community/eslint-plugin-eslint-comments": "^4.7.2",
+    "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "10.0.1",
     "@happy-dom/global-registrator": "^21.0.4",
     "@stylistic/eslint-plugin": "^5.10.0",
