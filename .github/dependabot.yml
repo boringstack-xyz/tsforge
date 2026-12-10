@@ -3,7 +3,9 @@
 # drift never silently breaks a BoringStack build the harness gates.
 version: 2
 updates:
-  - package-ecosystem: "npm"
+  # bun.lock is the only lockfile, so this must be the "bun" ecosystem: the
+  # "npm" one cannot update bun.lock and has failed every run since 2026-10-02.
+  - package-ecosystem: "bun"
     directories:
       - "/"
       - "/packages/core"
