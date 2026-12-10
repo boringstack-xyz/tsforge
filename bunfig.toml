@@ -10,4 +10,9 @@ root = "packages"
 # configured in the developer machine's real ~/.tsforge. Individual tests that
 # need a specific sandboxed home already save/restore process.env.TSFORGE_HOME
 # around their own value — this just changes what "unset" resolves to.
-preload = ["./packages/core/tests/helpers/isolate-tsforge-home.ts"]
+# …and raise the per-test deadline from Bun's 5 s: tests that run the real gate
+# (ESLint + tsc) crossed it at random on a loaded machine. See the file.
+preload = [
+  "./packages/core/tests/helpers/isolate-tsforge-home.ts",
+  "./packages/core/tests/helpers/test-timeout.ts",
+]
