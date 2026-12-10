@@ -29,6 +29,7 @@ const optionSchema: JSONSchema4 = {
 export const noImportTestFromSourceRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ testDirNames: [...DEFAULT_TEST_DIR_NAMES] }],
     type: "problem",
     docs: {
       description:
@@ -40,7 +41,6 @@ export const noImportTestFromSourceRule = createRule<RuleOptions, MessageIds>({
         "Source files must not import test files ('{{source}}'). Move shared helpers into a non-test module so production code never depends on tests.",
     },
   },
-  defaultOptions: [{ testDirNames: [...DEFAULT_TEST_DIR_NAMES] }],
   create(context, [options]) {
     const testDirs = new Set(options.testDirNames ?? DEFAULT_TEST_DIR_NAMES);
 

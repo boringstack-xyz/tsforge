@@ -51,6 +51,7 @@ export const updateDeleteAccountScopedMustFilterScopeRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{}],
     type: "problem",
     docs: {
       description:
@@ -62,7 +63,6 @@ export const updateDeleteAccountScopedMustFilterScopeRule = createRule<
         "Drizzle `.{{kind}}()` on account-scoped table `{{table}}` is missing a `{{scopeColumn}}` filter in `.where()` — tenant data can leak across accounts.",
     },
   },
-  defaultOptions: [{}],
   create(context, [options]) {
     const tables = new Set(options.tables ?? []);
     const scopeColumn = options.scopeColumn ?? DEFAULT_SCOPE_COLUMN;

@@ -33,7 +33,6 @@ export const noDirectChildrenMutationRule = createRule<[], MessageIds>({
         "Do not mutate `{{receiver}}.children` directly — use `add()` / `remove()` so parent/child links stay in sync.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzeThreeImports(context.sourceCode.ast);
     const program = context.sourceCode.ast;

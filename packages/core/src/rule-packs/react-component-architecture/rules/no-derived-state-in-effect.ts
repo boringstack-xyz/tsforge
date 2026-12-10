@@ -163,7 +163,6 @@ export const noDerivedStateInEffectRule = createRule<[], MessageIds>({
         "Do not call `{{setter}}` only inside `useEffect` — compute derived values during render or wrap expensive work in `useMemo`.",
     },
   },
-  defaultOptions: [],
   create(context) {
     function checkFunction(
       node: TSESTree.FunctionDeclaration | TSESTree.ArrowFunctionExpression

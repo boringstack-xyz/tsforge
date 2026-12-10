@@ -42,6 +42,7 @@ export const workerMustImplementCloseRule = createRule<RuleOptions, MessageIds>(
   {
     name: RULE_NAME,
     meta: {
+      defaultOptions: [{ closeMethodNames: [...DEFAULT_CLOSE_METHODS] }],
       type: "problem",
       docs: {
         description:
@@ -53,7 +54,6 @@ export const workerMustImplementCloseRule = createRule<RuleOptions, MessageIds>(
           "Class '{{name}}' owns a `new Worker(...)` instance but does not declare a close method ({{methods}}). BullMQ workers must be explicitly closed during graceful shutdown — otherwise jobs in flight are abandoned and Redis connections leak.",
       },
     },
-    defaultOptions: [{ closeMethodNames: [...DEFAULT_CLOSE_METHODS] }],
     create(context, [options]) {
       const closeMethods = new Set(
         options.closeMethodNames ?? DEFAULT_CLOSE_METHODS

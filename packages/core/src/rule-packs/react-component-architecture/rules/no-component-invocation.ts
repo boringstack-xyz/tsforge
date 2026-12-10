@@ -24,7 +24,6 @@ export const noComponentInvocationRule = createRule<[], MessageIds>({
         "Do not call `{{name}}()` as a function — render it as JSX: `<{{name}} />`.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       JSXExpressionContainer(node: TSESTree.JSXExpressionContainer) {

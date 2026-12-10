@@ -64,7 +64,6 @@ export const noAuthTokenInStorageRule = createRule<[], MessageIds>({
         "Do not store auth tokens in `{{storage}}` — use httpOnly, secure cookies so XSS cannot exfiltrate sessions.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       CallExpression(node: TSESTree.CallExpression) {

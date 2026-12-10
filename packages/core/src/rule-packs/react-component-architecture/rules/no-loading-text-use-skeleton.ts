@@ -33,7 +33,6 @@ export const noLoadingTextUseSkeletonRule = createRule<RuleOptions, MessageIds>(
           "Render a <Skeleton/> shaped like the content, not loading text. Every isLoading/isPending branch shows skeletons — never a spinner or 'Loading…' text.",
       },
     },
-    defaultOptions: [],
     create(context) {
       const filename = context.filename;
 

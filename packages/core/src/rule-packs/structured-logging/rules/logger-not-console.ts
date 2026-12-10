@@ -91,6 +91,12 @@ function isConsoleCall(
 export const loggerNotConsoleRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        serviceGlobs: [...DEFAULT_SERVICE_GLOBS],
+        consoleMethods: [...DEFAULT_CONSOLE_METHODS],
+      },
+    ],
     type: "suggestion",
     docs: {
       description:
@@ -102,12 +108,6 @@ export const loggerNotConsoleRule = createRule<RuleOptions, MessageIds>({
         "Use the structured logger instead of `console.{{method}}()` in service modules.",
     },
   },
-  defaultOptions: [
-    {
-      serviceGlobs: [...DEFAULT_SERVICE_GLOBS],
-      consoleMethods: [...DEFAULT_CONSOLE_METHODS],
-    },
-  ],
   create(context, [options]) {
     const serviceGlobs = options.serviceGlobs ?? DEFAULT_SERVICE_GLOBS;
     const consoleMethods = new Set(

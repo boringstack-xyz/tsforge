@@ -53,6 +53,14 @@ export function setFileExistsForTesting(fn: FileExistsFn | null): void {
 export const testFileMirrorsSourceRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        testRoot: DEFAULT_TEST_ROOT,
+        sourceRoot: DEFAULT_SOURCE_ROOT,
+        testSuffix: DEFAULT_TEST_SUFFIX,
+        additionalSourceRoots: [...DEFAULT_ADDITIONAL_SOURCE_ROOTS],
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -64,14 +72,6 @@ export const testFileMirrorsSourceRule = createRule<RuleOptions, MessageIds>({
         "Test file '{{file}}' has no matching source — expected '{{expected}}'. Either rename the test or delete it.",
     },
   },
-  defaultOptions: [
-    {
-      testRoot: DEFAULT_TEST_ROOT,
-      sourceRoot: DEFAULT_SOURCE_ROOT,
-      testSuffix: DEFAULT_TEST_SUFFIX,
-      additionalSourceRoots: [...DEFAULT_ADDITIONAL_SOURCE_ROOTS],
-    },
-  ],
   create(context, [options]) {
     const testRoot = options.testRoot ?? DEFAULT_TEST_ROOT;
     const sourceRoot = options.sourceRoot ?? DEFAULT_SOURCE_ROOT;

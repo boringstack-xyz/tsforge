@@ -122,6 +122,7 @@ function collectExternalRelations(
 export const relationsMustCoverFksRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ allowExternalFile: true }],
     type: "problem",
     docs: {
       description:
@@ -133,7 +134,6 @@ export const relationsMustCoverFksRule = createRule<RuleOptions, MessageIds>({
         "Table '{{name}}' declares foreignKey(...) but no relations(...) call covers it. Drizzle's `db.query.{{name}}.findMany({ with: ... })` will not work.",
     },
   },
-  defaultOptions: [{ allowExternalFile: true }],
   create(context, [options]) {
     const allowExternalFile = options.allowExternalFile ?? true;
     const relationsFiles =

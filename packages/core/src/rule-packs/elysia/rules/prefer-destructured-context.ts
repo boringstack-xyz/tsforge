@@ -36,6 +36,7 @@ export const preferDestructuredContextRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ allowNames: [] }],
     type: "suggestion",
     docs: {
       description:
@@ -47,7 +48,6 @@ export const preferDestructuredContextRule = createRule<
         "Do not pass the full Elysia context (`{{name}}`) into another function. Destructure only the properties you need at the route boundary.",
     },
   },
-  defaultOptions: [{ allowNames: [] }],
   create(context, [options]) {
     const allowNames = new Set(options.allowNames ?? []);
     let elysiaVars = new Set<string>();

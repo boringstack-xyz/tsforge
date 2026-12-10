@@ -28,6 +28,7 @@ const optionSchema: JSONSchema4 = {
 export const requirePluginNameRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ allowAnonymousDefault: false }],
     type: "problem",
     docs: {
       description:
@@ -39,7 +40,6 @@ export const requirePluginNameRule = createRule<RuleOptions, MessageIds>({
         'Exported Elysia plugin is anonymous — pass `{ name: "..." }` to `new Elysia(...)` so the runtime can deduplicate this plugin across imports.',
     },
   },
-  defaultOptions: [{ allowAnonymousDefault: false }],
   create(context, [options]) {
     const allowAnonymousDefault = options.allowAnonymousDefault === true;
 

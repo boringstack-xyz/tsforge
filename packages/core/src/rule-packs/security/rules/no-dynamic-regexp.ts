@@ -28,7 +28,6 @@ export const noDynamicRegexpRule = createRule<[], MessageIds>({
         "Do not construct `RegExp` from a runtime value — use a string-literal pattern or a safe regex library to avoid ReDoS.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       NewExpression(node: TSESTree.NewExpression) {

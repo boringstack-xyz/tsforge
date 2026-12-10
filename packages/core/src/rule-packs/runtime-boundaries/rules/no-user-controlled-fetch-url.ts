@@ -46,7 +46,6 @@ export const noUserControlledFetchUrlRule = createRule<[], MessageIds>({
         "HTTP request URL must have a fixed origin. Use a literal, or a template whose host is author-written before the first `${...}` — `fetch(`/api/todos/${id}`)` is fine; `fetch(url)` and `fetch(`https://${host}/x`)` are not.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       CallExpression(node: TSESTree.CallExpression) {

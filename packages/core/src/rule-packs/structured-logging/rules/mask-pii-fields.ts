@@ -144,6 +144,14 @@ function isMaskedValue(
 export const maskPiiFieldsRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        loggerNames: [...DEFAULT_LOGGER_NAMES],
+        loggerMethods: [...DEFAULT_LOGGER_METHODS],
+        piiFieldNames: [...DEFAULT_PII_FIELDS],
+        maskFunctions: [...DEFAULT_MASK_FUNCTIONS],
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -155,14 +163,6 @@ export const maskPiiFieldsRule = createRule<RuleOptions, MessageIds>({
         "Field '{{field}}' may contain PII — wrap it in {{maskExample}}(...) or use a literal mask before logging.",
     },
   },
-  defaultOptions: [
-    {
-      loggerNames: [...DEFAULT_LOGGER_NAMES],
-      loggerMethods: [...DEFAULT_LOGGER_METHODS],
-      piiFieldNames: [...DEFAULT_PII_FIELDS],
-      maskFunctions: [...DEFAULT_MASK_FUNCTIONS],
-    },
-  ],
   create(context, [options]) {
     const loggerNames = new Set(options.loggerNames ?? DEFAULT_LOGGER_NAMES);
     const loggerMethods = new Set(

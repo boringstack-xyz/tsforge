@@ -44,6 +44,7 @@ const optionSchema: JSONSchema4 = {
 export const noStateInComponentBodyRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ allowedHooks: DEFAULT_ALLOWED_HOOKS }],
     type: "suggestion",
     docs: {
       description:
@@ -55,7 +56,6 @@ export const noStateInComponentBodyRule = createRule<RuleOptions, MessageIds>({
         "Hook '{{hookName}}' must be in a custom hook (.hooks.ts), not in component body",
     },
   },
-  defaultOptions: [{ allowedHooks: DEFAULT_ALLOWED_HOOKS }],
   create(context, [options]) {
     const filename = context.filename;
 

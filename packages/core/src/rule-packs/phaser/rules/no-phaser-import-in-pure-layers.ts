@@ -51,6 +51,12 @@ export const noPhaserImportInPureLayersRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        denyGlobs: [...DEFAULT_DENY_GLOBS],
+        allowGlobs: [...DEFAULT_ALLOW_GLOBS],
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -62,12 +68,6 @@ export const noPhaserImportInPureLayersRule = createRule<
         "Do not import `phaser` from domain, content, shared, or features layers. Move engine code to runtime, app, game, or scenes.",
     },
   },
-  defaultOptions: [
-    {
-      denyGlobs: [...DEFAULT_DENY_GLOBS],
-      allowGlobs: [...DEFAULT_ALLOW_GLOBS],
-    },
-  ],
   create(context, [options]) {
     const denyGlobs = options.denyGlobs ?? DEFAULT_DENY_GLOBS;
     const allowGlobs = options.allowGlobs ?? DEFAULT_ALLOW_GLOBS;

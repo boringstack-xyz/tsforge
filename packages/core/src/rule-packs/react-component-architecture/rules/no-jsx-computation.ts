@@ -29,6 +29,7 @@ const optionSchema: JSONSchema4 = {
 export const noJsxComputationRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ allowSimpleTernary: true }],
     type: "suggestion",
     docs: {
       description:
@@ -41,7 +42,6 @@ export const noJsxComputationRule = createRule<RuleOptions, MessageIds>({
         "Complex logical expressions should be extracted into variables or hooks",
     },
   },
-  defaultOptions: [{ allowSimpleTernary: true }],
   create(context, [options]) {
     const filename = context.filename;
 

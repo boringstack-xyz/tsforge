@@ -99,7 +99,6 @@ export const noNestedComponentRule = createRule<[], MessageIds>({
         "Do not declare a component inside another component — move it to its own file or to module scope.",
     },
   },
-  defaultOptions: [],
   create(context) {
     const filename = context.filename;
 

@@ -29,7 +29,6 @@ export const noRawSceneKeyLiteralRule = createRule<[], MessageIds>({
         "Do not pass a string literal to `super()`. Use a named scene-key constant.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzePhaserImports(context.sourceCode.ast);
 

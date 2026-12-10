@@ -31,7 +31,6 @@ export const preferNamedThreeImportsRule = createRule<[], MessageIds>({
         "Import named bindings from `three` instead of `import * as {{name}}`. Rewrite only when every use is a static member.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       ImportDeclaration(node) {

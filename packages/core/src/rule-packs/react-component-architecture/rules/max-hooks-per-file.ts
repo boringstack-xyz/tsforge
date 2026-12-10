@@ -73,6 +73,7 @@ function collectExportedHookName(
 export const maxHooksPerFileRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{}],
     type: "suggestion",
     docs: {
       description:
@@ -84,7 +85,6 @@ export const maxHooksPerFileRule = createRule<RuleOptions, MessageIds>({
         "This file exports {{count}} hooks ({{names}}), exceeding the threshold of {{threshold}}. Split into focused modules (e.g. *.list.queries.ts + *.mutations.ts).",
     },
   },
-  defaultOptions: [{}],
   create(context, [options]) {
     const threshold = options.threshold ?? DEFAULT_THRESHOLD;
     const pattern = new RegExp(options.filePattern ?? DEFAULT_FILE_PATTERN);

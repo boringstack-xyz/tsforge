@@ -98,6 +98,12 @@ export const serverActionRequiresAuthzAndValidationRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        ...defaultAuthzOptions(),
+        parseMethods: [...DEFAULT_PARSE_METHODS],
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -111,12 +117,6 @@ export const serverActionRequiresAuthzAndValidationRule = createRule<
         'Server action "{{name}}" performs a database mutation but does not validate input with `.parse()` / `.safeParse()`.',
     },
   },
-  defaultOptions: [
-    {
-      ...defaultAuthzOptions(),
-      parseMethods: [...DEFAULT_PARSE_METHODS],
-    },
-  ],
   create(context, [options]) {
     const authzNames = resolveAuthzFunctions(options);
     const parseMethods = new Set(options.parseMethods ?? DEFAULT_PARSE_METHODS);

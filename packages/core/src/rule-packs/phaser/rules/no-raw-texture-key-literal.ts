@@ -26,7 +26,6 @@ export const noRawTextureKeyLiteralRule = createRule<[], MessageIds>({
         "Do not pass a string literal as a texture/audio key. Use a named key constant.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzePhaserImports(context.sourceCode.ast);
 

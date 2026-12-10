@@ -29,7 +29,6 @@ export const noPagesRouterDataFetchingInAppRule = createRule<[], MessageIds>({
         "'{{name}}' is a pages-router API and is ignored under app/. Fetch data inside an async Server Component or a route handler instead.",
     },
   },
-  defaultOptions: [],
   create(context) {
     if (!isAppRouterFile(context.filename)) {
       return {};

@@ -52,6 +52,7 @@ export const accountScopedTablesRequireWhereRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{}],
     type: "problem",
     docs: {
       description:
@@ -63,7 +64,6 @@ export const accountScopedTablesRequireWhereRule = createRule<
         "Drizzle query against account-scoped table `{{table}}` is missing a `{{scopeColumn}}` filter. Account-scoped queries must include `{{scopeColumn}}` in their WHERE / values / insert payload — otherwise data from other tenants leaks.",
     },
   },
-  defaultOptions: [{}],
   create(context, [options]) {
     const tables = new Set(options.tables ?? []);
     const scopeColumn = options.scopeColumn ?? DEFAULT_SCOPE_COLUMN;

@@ -50,6 +50,13 @@ export const authCookieMustSetMaxAgeOrExpiresRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        authCookieNames: [...DEFAULT_AUTH_COOKIE_NAMES],
+        trustedConfigNames: [...DEFAULT_TRUSTED_CONFIG_NAMES],
+        setCookieFunctions: [...DEFAULT_SET_COOKIE_FUNCTIONS],
+      },
+    ],
     type: "suggestion",
     docs: {
       description:
@@ -61,13 +68,6 @@ export const authCookieMustSetMaxAgeOrExpiresRule = createRule<
         "Auth cookie '{{name}}' missing `maxAge` or `expires` — session cookies without a lifetime persist until cleared.",
     },
   },
-  defaultOptions: [
-    {
-      authCookieNames: [...DEFAULT_AUTH_COOKIE_NAMES],
-      trustedConfigNames: [...DEFAULT_TRUSTED_CONFIG_NAMES],
-      setCookieFunctions: [...DEFAULT_SET_COOKIE_FUNCTIONS],
-    },
-  ],
   create(context, [options]) {
     const authCookieNames = new Set(
       options.authCookieNames ?? DEFAULT_AUTH_COOKIE_NAMES

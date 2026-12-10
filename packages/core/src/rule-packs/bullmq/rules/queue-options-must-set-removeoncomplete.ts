@@ -42,7 +42,6 @@ export const queueOptionsMustSetRemoveOnCompleteRule = createRule<
         "Job has no `removeOnComplete` configuration — completed jobs accumulate in Redis indefinitely. Set it per-call or via `defaultJobOptions` on the Queue.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports: BullmqImports = {
       hasBullmqImport: false,

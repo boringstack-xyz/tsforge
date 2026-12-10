@@ -30,6 +30,7 @@ export const requireThreeDisposeContractRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ disposeMethodNames: [...DEFAULT_DISPOSE_METHODS] }],
     type: "problem",
     docs: {
       description:
@@ -54,7 +55,6 @@ export const requireThreeDisposeContractRule = createRule<
         "Class '{{name}}' constructs Three.js GPU resources but does not declare {{methods}}. Call `dispose()` on geometries, materials, textures, and renderers you own.",
     },
   },
-  defaultOptions: [{ disposeMethodNames: [...DEFAULT_DISPOSE_METHODS] }],
   create(context, [options]) {
     const disposeMethods = new Set(
       options.disposeMethodNames ?? DEFAULT_DISPOSE_METHODS

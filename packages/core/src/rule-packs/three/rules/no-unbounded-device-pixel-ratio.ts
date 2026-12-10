@@ -27,6 +27,7 @@ export const noUnboundedDevicePixelRatioRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ maxPixelRatio: 2 }],
     type: "suggestion",
     docs: {
       description:
@@ -39,7 +40,6 @@ export const noUnboundedDevicePixelRatioRule = createRule<
         "Cap the device pixel ratio: `setPixelRatio(Math.min(window.devicePixelRatio, {{max}}))`. Unbounded DPR is a project performance policy, not a Three.js default.",
     },
   },
-  defaultOptions: [{ maxPixelRatio: 2 }],
   create(context, [options]) {
     const maxPixelRatio = options.maxPixelRatio ?? 2;
     let imports = analyzeThreeImports(context.sourceCode.ast);

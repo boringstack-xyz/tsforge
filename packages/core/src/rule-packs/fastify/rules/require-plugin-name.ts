@@ -27,7 +27,6 @@ export const requirePluginNameRule = createRule<[], MessageIds>({
         "`fp(..., { name: '...' })` must include a `name` property in the options object.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       CallExpression(node: TSESTree.CallExpression) {

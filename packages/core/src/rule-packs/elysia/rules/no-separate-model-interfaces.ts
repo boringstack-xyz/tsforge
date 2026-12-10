@@ -54,6 +54,12 @@ export const noSeparateModelInterfacesRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        schemaSuffixes: [...DEFAULT_SCHEMA_SUFFIXES],
+        schemaFactoryNames: [...DEFAULT_SCHEMA_FACTORY_NAMES],
+      },
+    ],
     type: "suggestion",
     docs: {
       description:
@@ -65,12 +71,6 @@ export const noSeparateModelInterfacesRule = createRule<
         "Interface '{{interface}}' duplicates schema '{{schema}}'. Replace with `type {{interface}} = typeof {{schema}}.static` (or equivalent) to keep the type and the runtime validator from drifting.",
     },
   },
-  defaultOptions: [
-    {
-      schemaSuffixes: [...DEFAULT_SCHEMA_SUFFIXES],
-      schemaFactoryNames: [...DEFAULT_SCHEMA_FACTORY_NAMES],
-    },
-  ],
   create(context, [options]) {
     const suffixes = options.schemaSuffixes ?? DEFAULT_SCHEMA_SUFFIXES;
     const factoryNames = new Set(

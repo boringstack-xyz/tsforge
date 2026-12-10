@@ -31,6 +31,7 @@ export const updateDeleteMustHaveWhereRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{}],
     type: "problem",
     docs: {
       description:
@@ -42,7 +43,6 @@ export const updateDeleteMustHaveWhereRule = createRule<
         "Drizzle `.{{kind}}()` on `{{table}}` is missing `.where()` — unscoped writes can mutate every row in the table.",
     },
   },
-  defaultOptions: [{}],
   create(context, [options]) {
     const allowFiles = options.allowFiles ?? [];
 

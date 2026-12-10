@@ -34,7 +34,6 @@ export const noPhaserAllocInUpdateRule = createRule<[], MessageIds>({
         "Do not call `setText`/`setStyle` inside `update`/`tick` — Phaser 4 re-uploads the whole text texture. Update only when the string changes.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzePhaserImports(context.sourceCode.ast);
     const hot = createHotPathTracker();

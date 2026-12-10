@@ -47,6 +47,12 @@ export const tablesMustHaveTimestampsRule = createRule<RuleOptions, MessageIds>(
   {
     name: RULE_NAME,
     meta: {
+      defaultOptions: [
+        {
+          requireColumns: [...DEFAULT_REQUIRE_COLUMNS],
+          requireOnUpdate: [...DEFAULT_REQUIRE_ON_UPDATE],
+        },
+      ],
       type: "suggestion",
       docs: {
         description:
@@ -60,12 +66,6 @@ export const tablesMustHaveTimestampsRule = createRule<RuleOptions, MessageIds>(
           "Column '{{column}}' on table '{{name}}' is in `requireOnUpdate` but its `timestamp(...)` chain does not include `.$onUpdate(...)` — without it, the column will not auto-update on row mutations.",
       },
     },
-    defaultOptions: [
-      {
-        requireColumns: [...DEFAULT_REQUIRE_COLUMNS],
-        requireOnUpdate: [...DEFAULT_REQUIRE_ON_UPDATE],
-      },
-    ],
     create(context, [options]) {
       const requireColumns = options.requireColumns ?? DEFAULT_REQUIRE_COLUMNS;
       const requireOnUpdate =

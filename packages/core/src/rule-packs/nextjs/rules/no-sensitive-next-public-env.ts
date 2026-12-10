@@ -53,7 +53,6 @@ export const noSensitiveNextPublicEnvRule = createRule<[], MessageIds>({
         "`process.env.{{name}}` looks like a secret exposed to the browser — remove NEXT_PUBLIC_ or keep it server-only.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       MemberExpression(node: TSESTree.MemberExpression) {

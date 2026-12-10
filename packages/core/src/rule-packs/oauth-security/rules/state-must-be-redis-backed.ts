@@ -127,6 +127,12 @@ function isCookieSetWithState(node: TSESTree.CallExpression): boolean {
 export const stateMustBeRedisBackedRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        stateFiles: [...DEFAULT_STATE_FILES],
+        redisMethodNames: [...DEFAULT_REDIS_METHODS],
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -140,12 +146,6 @@ export const stateMustBeRedisBackedRule = createRule<RuleOptions, MessageIds>({
         "Found a cookie write that appears to carry OAuth state — store state in Redis, not in a cookie.",
     },
   },
-  defaultOptions: [
-    {
-      stateFiles: [...DEFAULT_STATE_FILES],
-      redisMethodNames: [...DEFAULT_REDIS_METHODS],
-    },
-  ],
   create(context, [options]) {
     const stateFiles = options.stateFiles ?? DEFAULT_STATE_FILES;
     const redisMethodNames = new Set(

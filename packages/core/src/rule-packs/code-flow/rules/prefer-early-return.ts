@@ -27,7 +27,6 @@ export const preferEarlyReturnRule = createRule<[], MessageIds>({
     },
     hasSuggestions: true,
   },
-  defaultOptions: [],
   create(context) {
     const sourceCode = context.sourceCode;
 

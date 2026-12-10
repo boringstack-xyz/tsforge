@@ -39,7 +39,6 @@ export const clientHooksRequireUseClientRule = createRule<[], MessageIds>({
         "'{{hook}}' is a client-only hook but this Server Component has no 'use client' directive. Add 'use client' at the top of the file or move the interactivity into a Client Component.",
     },
   },
-  defaultOptions: [],
   create(context) {
     if (
       !isAppRouterFile(context.filename) ||

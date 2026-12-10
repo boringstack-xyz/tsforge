@@ -101,7 +101,6 @@ export const noInternalApiFetchRule = createRule<[], MessageIds>({
         "Do not fetch `/api/*` from a Server Component — import the data/service module directly instead of loopback HTTP.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let serverFile = false;
 

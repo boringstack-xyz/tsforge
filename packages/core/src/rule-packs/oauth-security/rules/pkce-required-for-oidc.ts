@@ -86,6 +86,13 @@ function getFunctionName(node: FunctionLike): string | null {
 export const pkceRequiredForOidcRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        providersGlob: DEFAULT_PROVIDERS_GLOB,
+        oidcProviders: [...DEFAULT_OIDC_PROVIDERS],
+        verifierFnNames: [...DEFAULT_VERIFIER_FN_NAMES],
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -97,13 +104,6 @@ export const pkceRequiredForOidcRule = createRule<RuleOptions, MessageIds>({
         "{{providerClass}} is OIDC — pass a PKCE `codeVerifier` to `createAuthorizationURL(state, verifier, scopes)`.",
     },
   },
-  defaultOptions: [
-    {
-      providersGlob: DEFAULT_PROVIDERS_GLOB,
-      oidcProviders: [...DEFAULT_OIDC_PROVIDERS],
-      verifierFnNames: [...DEFAULT_VERIFIER_FN_NAMES],
-    },
-  ],
   create(context, [options]) {
     const providersGlob = options.providersGlob ?? DEFAULT_PROVIDERS_GLOB;
     const oidcProviders = new Set(

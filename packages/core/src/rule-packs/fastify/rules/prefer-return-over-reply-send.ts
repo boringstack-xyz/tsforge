@@ -44,7 +44,6 @@ export const preferReturnOverReplySendRule = createRule<[], MessageIds>({
         "Return the payload directly instead of `reply.send(...)` — Fastify serializes returned values when a response schema is defined.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let fastifyVars = new Set<string>();
 

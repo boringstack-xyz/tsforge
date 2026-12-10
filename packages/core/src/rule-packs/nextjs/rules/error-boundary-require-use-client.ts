@@ -21,7 +21,6 @@ export const errorBoundaryRequireUseClientRule = createRule<[], MessageIds>({
         "Error boundaries under app/ must start with `'use client'` — Next.js requires Client Components for error.tsx and global-error.tsx.",
     },
   },
-  defaultOptions: [],
   create(context) {
     if (!isErrorBoundaryFile(context.filename)) {
       return {};

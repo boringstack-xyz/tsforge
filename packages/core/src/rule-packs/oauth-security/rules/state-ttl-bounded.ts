@@ -54,6 +54,12 @@ function resolveConstant(
 export const stateTtlBoundedRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        stateFiles: [...DEFAULT_STATE_FILES],
+        maxTtlSeconds: DEFAULT_MAX_TTL,
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -65,12 +71,6 @@ export const stateTtlBoundedRule = createRule<RuleOptions, MessageIds>({
         "State TTL of {{found}}s exceeds maximum {{max}}s — long-lived state widens the replay window.",
     },
   },
-  defaultOptions: [
-    {
-      stateFiles: [...DEFAULT_STATE_FILES],
-      maxTtlSeconds: DEFAULT_MAX_TTL,
-    },
-  ],
   create(context, [options]) {
     const stateFiles = options.stateFiles ?? DEFAULT_STATE_FILES;
     const maxTtlSeconds = options.maxTtlSeconds ?? DEFAULT_MAX_TTL;

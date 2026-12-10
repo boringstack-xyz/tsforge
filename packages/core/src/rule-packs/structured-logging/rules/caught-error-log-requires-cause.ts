@@ -138,6 +138,14 @@ export const caughtErrorLogRequiresCauseRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        loggerNames: [...DEFAULT_LOGGER_NAMES],
+        loggerMethods: [...DEFAULT_LOGGER_METHODS],
+        errorIdentifierNames: [...DEFAULT_ERROR_NAMES],
+        causeField: "cause",
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -149,14 +157,6 @@ export const caughtErrorLogRequiresCauseRule = createRule<
         "Logger call for caught error missing `{{field}}:` — include the original error so cause chains survive structured logging.",
     },
   },
-  defaultOptions: [
-    {
-      loggerNames: [...DEFAULT_LOGGER_NAMES],
-      loggerMethods: [...DEFAULT_LOGGER_METHODS],
-      errorIdentifierNames: [...DEFAULT_ERROR_NAMES],
-      causeField: "cause",
-    },
-  ],
   create(context, [options]) {
     const loggerNames = new Set(options.loggerNames ?? DEFAULT_LOGGER_NAMES);
     const loggerMethods = new Set(

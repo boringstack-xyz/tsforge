@@ -42,6 +42,7 @@ export const componentFolderStructureRule = createRule<RuleOptions, MessageIds>(
   {
     name: RULE_NAME,
     meta: {
+      defaultOptions: [{ ignorePaths: DEFAULT_IGNORE_PATHS }],
       type: "problem",
       docs: {
         description:
@@ -53,7 +54,6 @@ export const componentFolderStructureRule = createRule<RuleOptions, MessageIds>(
           "Component '{{name}}' is in the wrong place. Put it in src/views/<Feature>/components/{{name}}.tsx or src/features/<Feature>/components/{{name}}.tsx (a feature component), src/components/ui/ (a shared primitive), or make it the view root src/views|features/<Feature>/index.tsx — do NOT scatter components under {{dir}} (e.g. src/pages/).",
       },
     },
-    defaultOptions: [{ ignorePaths: DEFAULT_IGNORE_PATHS }],
     create(context, [options]) {
       const filename = context.filename;
 

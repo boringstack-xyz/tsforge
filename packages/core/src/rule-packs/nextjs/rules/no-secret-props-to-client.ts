@@ -72,6 +72,7 @@ function getJsxAttributeName(
 export const noSecretPropsToClientRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ secretPropPatterns: [...DEFAULT_SECRET_PROP_PATTERNS] }],
     type: "suggestion",
     docs: {
       description:
@@ -83,7 +84,6 @@ export const noSecretPropsToClientRule = createRule<RuleOptions, MessageIds>({
         "Prop `{{name}}` looks like a secret — do not pass it from Server Components to client-rendered JSX.",
     },
   },
-  defaultOptions: [{ secretPropPatterns: [...DEFAULT_SECRET_PROP_PATTERNS] }],
   create(context, [options]) {
     const patterns = options.secretPropPatterns ?? DEFAULT_SECRET_PROP_PATTERNS;
     let serverFile = false;

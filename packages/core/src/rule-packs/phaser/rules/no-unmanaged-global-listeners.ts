@@ -23,7 +23,6 @@ export const noUnmanagedGlobalListenersRule = createRule<[], MessageIds>({
         "Do not subscribe to window, document, Game, Registry, Scale, Animation, or Texture emitters from a Scene. Use `this.events` / `this.input` (scene-owned) or bind game-lifetime listeners in app bootstrap.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzePhaserImports(context.sourceCode.ast);
     let sceneDepth = 0;

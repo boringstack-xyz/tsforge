@@ -22,6 +22,12 @@ updates:
       # Keep the JS-API library on 6.x: allow patch/minor, block the 7.x major.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # eslint-plugin-unicorn 80 widens `unicorn/prefer-ternary` to guard clauses
+      # (`if (x) return a; return b;`): 350 new errors across ~300 files, 19 of
+      # which the autofix cannot rewrite. Held at 74.x until we decide to adopt
+      # the rewrite or turn the rule off (reviewed 2026-12-10).
+      - dependency-name: "eslint-plugin-unicorn"
+        update-types: ["version-update:semver-major"]
     groups:
       # Bump the lint/format/type toolchain together so it moves as one unit
       # (mismatched patch versions are exactly what caused a formatting drift).

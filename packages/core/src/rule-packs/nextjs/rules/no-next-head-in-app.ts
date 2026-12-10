@@ -19,7 +19,6 @@ export const noNextHeadInAppRule = createRule<[], MessageIds>({
         "'next/head' does nothing in the app router. Use the Metadata API (export const metadata or generateMetadata) instead.",
     },
   },
-  defaultOptions: [],
   create(context) {
     if (!isAppRouterFile(context.filename)) {
       return {};

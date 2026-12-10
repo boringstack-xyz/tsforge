@@ -57,7 +57,6 @@ export const noUnsafeBoundaryCastRule = createRule<[], MessageIds>({
         "Do not cast untrusted parsed input with `as` — validate with a runtime schema instead.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       TSAsExpression(node: TSESTree.TSAsExpression) {

@@ -69,6 +69,7 @@ function isProcessExit(node: TSESTree.CallExpression): boolean {
 export const noProcessExitRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ allowedFiles: [...DEFAULT_ALLOWED_FILES] }],
     type: "problem",
     docs: {
       description:
@@ -80,7 +81,6 @@ export const noProcessExitRule = createRule<RuleOptions, MessageIds>({
         "`process.exit()` is reserved for graceful shutdown (`src/config/error-handlers/`), CLI entrypoints (`src/cli.ts`, `scripts/`, `bin/`), and tests. Route library shutdown through the centralized handlers instead.",
     },
   },
-  defaultOptions: [{ allowedFiles: [...DEFAULT_ALLOWED_FILES] }],
   create(context, [options]) {
     const allowedFiles = options.allowedFiles ?? DEFAULT_ALLOWED_FILES;
     const relative = toPosixRelative(context.filename, context.cwd);

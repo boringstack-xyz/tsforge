@@ -90,9 +90,9 @@ function getSpreadPrefixText(
 
 function findQueryKeyProperty(
   obj: TSESTree.ObjectExpression
-): TSESTree.Property | undefined {
+): TSESTree.ObjectExpressionProperty | undefined {
   return obj.properties.find(
-    (p): p is TSESTree.Property =>
+    (p): p is TSESTree.ObjectExpressionProperty =>
       p.type === AST_NODE_TYPES.Property &&
       !p.computed &&
       p.key.type === AST_NODE_TYPES.Identifier &&
@@ -158,10 +158,8 @@ function collectExtendedPrefixes(
 
     // prop.value might be a Pattern node; only process Expressions
     if (
-      prop.value.type === AST_NODE_TYPES.AssignmentPattern ||
       prop.value.type === AST_NODE_TYPES.ArrayPattern ||
-      prop.value.type === AST_NODE_TYPES.ObjectPattern ||
-      prop.value.type === AST_NODE_TYPES.TSEmptyBodyFunctionExpression
+      prop.value.type === AST_NODE_TYPES.ObjectPattern
     ) {
       return;
     }
@@ -227,10 +225,8 @@ function getFirstArgQueryKeyText(
 
     // prop.value might be a Pattern node; only process Expressions
     if (
-      prop.value.type === AST_NODE_TYPES.AssignmentPattern ||
       prop.value.type === AST_NODE_TYPES.ArrayPattern ||
-      prop.value.type === AST_NODE_TYPES.ObjectPattern ||
-      prop.value.type === AST_NODE_TYPES.TSEmptyBodyFunctionExpression
+      prop.value.type === AST_NODE_TYPES.ObjectPattern
     ) {
       return null;
     }
@@ -262,7 +258,6 @@ export const prefixQueryKeyMustUseSetQueriesDataRule = createRule<
         "Query key spreads `{{prefix}}` with extra segments in this file. Use `setQueriesData` / predicate or `{ queryKey: prefix, exact: false }`-style APIs instead of `{{method}}` with the bare prefix (stale cache for other key variants).",
     },
   },
-  defaultOptions: [],
   create(context) {
     const sourceCode = context.sourceCode;
     const getText = (n: TSESTree.Node) => sourceCode.getText(n);

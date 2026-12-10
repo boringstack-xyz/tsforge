@@ -20,7 +20,6 @@ export const noInnerHtmlAssignmentRule = createRule<[], MessageIds>({
         "Do not assign to `.innerHTML` — use `textContent` for plain text or sanitize HTML with DOMPurify first.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       AssignmentExpression(node: TSESTree.AssignmentExpression) {

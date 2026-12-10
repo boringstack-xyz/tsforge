@@ -55,7 +55,6 @@ export const errorHandlerMustSetStatusRule = createRule<[], MessageIds>({
         "Custom `setErrorHandler` must call `reply.code(...)` (or `reply.status(...)`) before sending — Fastify does not auto-map status codes in custom error handlers.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       CallExpression(node: TSESTree.CallExpression) {

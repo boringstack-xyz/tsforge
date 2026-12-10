@@ -37,6 +37,7 @@ export const noDecorateStateCollisionRule = createRule<RuleOptions, MessageIds>(
   {
     name: RULE_NAME,
     meta: {
+      defaultOptions: [{ methods: [...DEFAULT_METHODS] }],
       type: "problem",
       docs: {
         description:
@@ -48,7 +49,6 @@ export const noDecorateStateCollisionRule = createRule<RuleOptions, MessageIds>(
           "Key '{{key}}' is registered more than once on this Elysia instance (previously by `.{{previous}}(...)`). Duplicate decorate/state keys silently overwrite each other and break plugin composition.",
       },
     },
-    defaultOptions: [{ methods: [...DEFAULT_METHODS] }],
     create(context, [options]) {
       const methods = new Set(options.methods ?? DEFAULT_METHODS);
 

@@ -88,6 +88,9 @@ export const mutationShouldRevalidateCacheRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      { revalidateFunctions: [...DEFAULT_REVALIDATE_FUNCTIONS] },
+    ],
     type: "suggestion",
     docs: {
       description:
@@ -99,7 +102,6 @@ export const mutationShouldRevalidateCacheRule = createRule<
         "{{name}} mutates data but does not call `revalidatePath` or `revalidateTag` — stale cached pages may be served.",
     },
   },
-  defaultOptions: [{ revalidateFunctions: [...DEFAULT_REVALIDATE_FUNCTIONS] }],
   create(context, [options]) {
     const revalidateFunctions = new Set(
       options.revalidateFunctions ?? DEFAULT_REVALIDATE_FUNCTIONS

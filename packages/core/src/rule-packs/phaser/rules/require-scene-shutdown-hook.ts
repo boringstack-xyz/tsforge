@@ -23,7 +23,6 @@ export const requireSceneShutdownHookRule = createRule<[], MessageIds>({
         "Scene '{{name}}' binds persistent listeners but never registers `Phaser.Scenes.Events.SHUTDOWN` (or DESTROY). Shutdown is the restart-safe dispose point.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzePhaserImports(context.sourceCode.ast);
 

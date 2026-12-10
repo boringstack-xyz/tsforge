@@ -34,6 +34,7 @@ const optionSchema: JSONSchema4 = {
 export const jobNameMustBeConstantRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [{ queueNamePattern: DEFAULT_QUEUE_NAME_PATTERN }],
     type: "suggestion",
     docs: {
       description:
@@ -45,7 +46,6 @@ export const jobNameMustBeConstantRule = createRule<RuleOptions, MessageIds>({
         "Job name `{{value}}` is an inline string literal — pass a constant identifier (e.g., `JOB_NAMES.foo`) so producers, workers, and dashboards share one source of truth.",
     },
   },
-  defaultOptions: [{ queueNamePattern: DEFAULT_QUEUE_NAME_PATTERN }],
   create(context, [options]) {
     const queuePattern = compilePattern(
       options.queueNamePattern ?? DEFAULT_QUEUE_NAME_PATTERN

@@ -77,6 +77,13 @@ function payloadHasField(
 export const requireEventFieldRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        loggerNames: [...DEFAULT_LOGGER_NAMES],
+        loggerMethods: [...DEFAULT_LOGGER_METHODS],
+        eventField: "event",
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -88,13 +95,6 @@ export const requireEventFieldRule = createRule<RuleOptions, MessageIds>({
         "Logger call '{{method}}' missing `{{field}}:` field — add a stable string identifier so searches can filter by event.",
     },
   },
-  defaultOptions: [
-    {
-      loggerNames: [...DEFAULT_LOGGER_NAMES],
-      loggerMethods: [...DEFAULT_LOGGER_METHODS],
-      eventField: "event",
-    },
-  ],
   create(context, [options]) {
     const loggerNames = new Set(options.loggerNames ?? DEFAULT_LOGGER_NAMES);
     const loggerMethods = new Set(

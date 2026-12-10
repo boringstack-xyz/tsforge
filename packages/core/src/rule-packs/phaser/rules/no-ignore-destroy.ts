@@ -21,7 +21,6 @@ export const noIgnoreDestroyRule = createRule<[], MessageIds>({
         "Do not set `ignoreDestroy`. Keep cross-scene objects in a game-lifetime service, or pool them.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzePhaserImports(context.sourceCode.ast);
 

@@ -60,7 +60,6 @@ export const requireFpForSharedPluginsRule = createRule<[], MessageIds>({
         "Plugin function mutates the Fastify instance — export it wrapped in `fastify-plugin` (`fp(...)`) so decorators and hooks are visible outside the plugin context.",
     },
   },
-  defaultOptions: [],
   create(context) {
     function checkPluginFunction(
       node:

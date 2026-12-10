@@ -62,6 +62,12 @@ function isExtractorImported(
 export const noErrorStringifyRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        errorIdentifierNames: [...DEFAULT_ERROR_NAMES],
+        extractorName: DEFAULT_EXTRACTOR,
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -74,12 +80,6 @@ export const noErrorStringifyRule = createRule<RuleOptions, MessageIds>({
         "Stringifying an error drops its cause chain — call `{{extractor}}(error)` instead.",
     },
   },
-  defaultOptions: [
-    {
-      errorIdentifierNames: [...DEFAULT_ERROR_NAMES],
-      extractorName: DEFAULT_EXTRACTOR,
-    },
-  ],
   create(context, [options]) {
     const errorNames = new Set(
       options.errorIdentifierNames ?? DEFAULT_ERROR_NAMES

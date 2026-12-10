@@ -49,6 +49,13 @@ export const authCookieMustBeHttpOnlyRule = createRule<RuleOptions, MessageIds>(
   {
     name: RULE_NAME,
     meta: {
+      defaultOptions: [
+        {
+          authCookieNames: [...DEFAULT_AUTH_COOKIE_NAMES],
+          trustedConfigNames: [...DEFAULT_TRUSTED_CONFIG_NAMES],
+          setCookieFunctions: [...DEFAULT_SET_COOKIE_FUNCTIONS],
+        },
+      ],
       type: "problem",
       docs: {
         description:
@@ -60,13 +67,6 @@ export const authCookieMustBeHttpOnlyRule = createRule<RuleOptions, MessageIds>(
           "Auth cookie '{{name}}' missing `httpOnly: true` — JS-readable cookies leak via XSS.",
       },
     },
-    defaultOptions: [
-      {
-        authCookieNames: [...DEFAULT_AUTH_COOKIE_NAMES],
-        trustedConfigNames: [...DEFAULT_TRUSTED_CONFIG_NAMES],
-        setCookieFunctions: [...DEFAULT_SET_COOKIE_FUNCTIONS],
-      },
-    ],
     create(context, [options]) {
       const authCookieNames = new Set(
         options.authCookieNames ?? DEFAULT_AUTH_COOKIE_NAMES

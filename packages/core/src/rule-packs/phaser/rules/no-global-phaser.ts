@@ -27,7 +27,6 @@ export const noGlobalPhaserRule = createRule<[], MessageIds>({
         'Use `import * as Phaser from "phaser"` instead of `require("phaser")`.',
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzePhaserImports(context.sourceCode.ast);
 

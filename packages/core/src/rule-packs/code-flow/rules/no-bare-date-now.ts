@@ -92,6 +92,7 @@ export const noBareDateNowRule = createRule<
 >({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [DEFAULTS],
     type: "problem",
     docs: {
       description:
@@ -120,7 +121,6 @@ export const noBareDateNowRule = createRule<
         "Direct `Math.random()` is non-deterministic. Call a project rng util (`random.ts` / `rng.ts` / clock file) instead — do not dig into harness/gate config.",
     },
   },
-  defaultOptions: [DEFAULTS],
   create(context, optionsArg) {
     const options = optionsArg[0] ?? DEFAULTS;
     const allowed = options.allowedPaths ?? DEFAULTS.allowedPaths;

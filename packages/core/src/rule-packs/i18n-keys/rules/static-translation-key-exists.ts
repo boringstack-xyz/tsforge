@@ -109,6 +109,7 @@ export const staticTranslationKeyExistsRule = createRule<
 >({
   name: "static-translation-key-exists",
   meta: {
+    defaultOptions: [{ dictionary: "src/lib/i18n/locales/en/common.json" }],
     type: "problem",
     docs: {
       description:
@@ -122,7 +123,6 @@ export const staticTranslationKeyExistsRule = createRule<
         "Could not read i18n dictionary at {{path}} (cwd: {{cwd}}).",
     },
   },
-  defaultOptions: [{ dictionary: "src/lib/i18n/locales/en/common.json" }],
   create(context, [options]) {
     const cwd = context.cwd ?? process.cwd();
     let keys: Set<string> | undefined;

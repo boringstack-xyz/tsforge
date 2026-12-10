@@ -60,6 +60,12 @@ function isServiceFile(
 export const noReactInServicesRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        serviceGlobs: [...DEFAULT_SERVICE_GLOBS],
+        forbiddenModules: [...DEFAULT_FORBIDDEN],
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -71,12 +77,6 @@ export const noReactInServicesRule = createRule<RuleOptions, MessageIds>({
         "Service/data layer file must not import `{{module}}` — keep React in components and hooks only.",
     },
   },
-  defaultOptions: [
-    {
-      serviceGlobs: [...DEFAULT_SERVICE_GLOBS],
-      forbiddenModules: [...DEFAULT_FORBIDDEN],
-    },
-  ],
   create(context, [options]) {
     const serviceGlobs = options.serviceGlobs ?? DEFAULT_SERVICE_GLOBS;
     const forbidden = new Set(options.forbiddenModules ?? DEFAULT_FORBIDDEN);

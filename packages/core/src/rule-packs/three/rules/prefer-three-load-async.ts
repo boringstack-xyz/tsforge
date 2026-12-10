@@ -27,7 +27,6 @@ export const preferThreeLoadAsyncRule = createRule<[], MessageIds>({
         "Use `{{receiver}}.loadAsync(...)` instead of callback `load()`. Callback conversion is not auto-fixed because it can change the enclosing function to async.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let imports = analyzeThreeImports(context.sourceCode.ast);
     const program = context.sourceCode.ast;

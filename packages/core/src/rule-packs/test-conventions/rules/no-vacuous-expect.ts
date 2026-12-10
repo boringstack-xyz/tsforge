@@ -128,7 +128,6 @@ export const noVacuousExpectRule = createRule<[], MessageIds>({
         "A sole `{{matcher}}` does not lock behavior — add an assertion on the value/outcome, or replace this test.",
     },
   },
-  defaultOptions: [],
   create(context) {
     const stack: ITestFrame[] = [];
 

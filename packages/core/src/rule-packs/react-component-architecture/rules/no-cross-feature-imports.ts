@@ -88,6 +88,13 @@ function resolveImportSource(
 export const noCrossFeatureImportsRule = createRule<RuleOptions, MessageIds>({
   name: RULE_NAME,
   meta: {
+    defaultOptions: [
+      {
+        featuresDir: "src/features",
+        allowSiblingTypes: true,
+        allowList: [],
+      },
+    ],
     type: "problem",
     docs: {
       description:
@@ -99,13 +106,6 @@ export const noCrossFeatureImportsRule = createRule<RuleOptions, MessageIds>({
         'Feature "{{from}}" must not import from feature "{{to}}". Shared code belongs in @/lib or @/components.',
     },
   },
-  defaultOptions: [
-    {
-      featuresDir: "src/features",
-      allowSiblingTypes: true,
-      allowList: [],
-    },
-  ],
   create(context, [options]) {
     const featuresDir = options.featuresDir ?? "src/features";
     const allowSiblingTypes = options.allowSiblingTypes ?? true;

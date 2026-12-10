@@ -64,7 +64,6 @@ export const noConditionalExpectRule = createRule<[], MessageIds>({
         "Do not call `expect()` inside a conditional — skipped assertions hide regressions.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       CallExpression(node) {

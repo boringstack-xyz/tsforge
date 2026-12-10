@@ -47,7 +47,6 @@ export const noNarrationCommentsRule = createRule<[], MessageIds>({
         "Narrative comment ({{snippet}}). Describe the WHY, not the sequence of operations — or delete the comment.",
     },
   },
-  defaultOptions: [],
   create(context) {
     return {
       Program() {

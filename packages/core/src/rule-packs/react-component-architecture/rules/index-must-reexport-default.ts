@@ -47,7 +47,6 @@ export const indexMustReexportDefaultRule = createRule<RuleOptions, MessageIds>(
           "Unexpected statement in index.ts - only re-exports are allowed",
       },
     },
-    defaultOptions: [],
     create(context) {
       const filename = context.filename;
 

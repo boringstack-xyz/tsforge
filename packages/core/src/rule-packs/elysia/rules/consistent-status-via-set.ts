@@ -26,7 +26,6 @@ export const consistentStatusViaSetRule = createRule<RuleOptions, MessageIds>({
         "Do not return `new Response(body, { status })` from an Elysia route handler — assign `set.status = N` and return the body directly.",
     },
   },
-  defaultOptions: [],
   create(context) {
     let elysiaVars = new Set<string>();
 
