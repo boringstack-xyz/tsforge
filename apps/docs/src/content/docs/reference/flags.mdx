@@ -77,6 +77,9 @@ headless environments. Never change these interactively:
 | `TSFORGE_NO_LSP_TOOLS`  | off     | withhold the LSP navigation tools (`=1`)                                                                 |
 | `TSFORGE_NO_OSC8`       | off     | disable OSC 8 `file:line` hyperlinks in the pane TUI (`=1`)                                              |
 | `TSFORGE_NO_GIT_TOOL`   | off     | withhold the `git_context` tool (`=1`)                                                                   |
+| `TSFORGE_NO_DEFER_TOOLS` | off    | offer the Hacker News / Stack Exchange readers and the research playbook from the first turn (`=1`); by default they load after the session's first `web_search` / `web_fetch` |
+| `TSFORGE_NO_RULE_LESSONS` | off   | do not add the "rules past sessions tripped most" block to the build prompt (`=1`); it is read from `~/.tsforge/rule-lessons.json` |
+| `TSFORGE_NO_PLAN_THINKING` | off  | do not turn thinking on while planning (`=1`); by default plan mode thinks even when the session default is thinking-off |
 | `TSFORGE_NO_SCRIPT`     | off     | withhold the `script` (programmatic tool calling) tool (`=1`)                                            |
 | `TSFORGE_NO_DELEGATION` | off     | withhold `spawn_agent`: run single-stream with no subagents (`=1`). See [delegation](/agent/delegation/) |
 | `TSFORGE_NO_REVIEW`     | off     | skip the automatic post-work [agent review](/cli/review/) after a task goes green (`=1`)                 |

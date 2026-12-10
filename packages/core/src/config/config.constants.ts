@@ -15,6 +15,9 @@ export const ENV_FLAG = {
   // Optional Stack Exchange API key: 300 → 10,000 requests/day.
   stackExchangeKey: "TSFORGE_STACKEXCHANGE_KEY",
   noScriptTool: "TSFORGE_NO_SCRIPT",
+  noPlanThinking: "TSFORGE_NO_PLAN_THINKING",
+  noDeferTools: "TSFORGE_NO_DEFER_TOOLS",
+  noRuleLessons: "TSFORGE_NO_RULE_LESSONS",
   noGitTool: "TSFORGE_NO_GIT_TOOL",
   noGithub: "TSFORGE_NO_GITHUB",
   // Linear integration kill-switch, and the escape hatch that re-exposes the raw

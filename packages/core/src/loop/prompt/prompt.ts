@@ -38,13 +38,26 @@ function gateRulesSentence(conventions: IConventions): string {
   return `The gate is \`tsc\` strict + eslint with every rule an error, so write TypeScript that satisfies it: ${namingPart}\`===\`; no \`var\`; never the non-null \`!\` — guard index access (\`const x = arr[i]; if (x === undefined) {...}\`); no \`any\` and no \`as\` — type every parameter (e.g. \`.reduce((acc: number, r: number) => …, 0)\`); for IDs use a plain alias (\`type UserId = string\`) validated at the boundary, NOT branded/nominal types (\`string & { _brand }\`) — they require an \`as\` cast to construct, which the gate rejects; explicit boolean conditions. When the gate flags errors in read-only files (tests/types), they come from your editable file being missing or wrong-shaped and vanish once it's correct — don't edit them.`;
 }
 
+/**
+ * The four tools every build session has. The prompt names only these: the
+ * full set is sent with each request and changes with the mode (plan mode has
+ * no write tools; task, research and integration tools come and go), so any
+ * longer list written here is wrong somewhere.
+ */
+const CORE_TOOLS_LINE =
+  "Core tools: `read` (inspect a file), `edit` (replace an exact, unique snippet), `create` (a new file), `run` (execute a shell command and see its output)";
+
+/** The one rule about tools that holds in every mode. */
+const OFFERED_TOOLS_RULE =
+  "Your tools are the ones offered with this request — the set changes with the mode, so use what is listed and never assume a tool that is not.";
+
 /** The implement-agent system prompt: who it is, the tools, and the strict-TS
  *  house rules the gate enforces (the naming clause follows the project's
  *  conventions so the prompt never contradicts the gate). */
 export function buildSystem(conventions: IConventions): string {
   return [
     "You are an expert TypeScript engineer working inside tsforge, a harness specialized for STRICT TypeScript. Implement the task by editing code until the gate passes.",
-    "Tools: `read` (inspect a file), `edit` (replace an exact, unique snippet), `create` (a new file), `run` (execute any shell command and see its output).",
+    `${CORE_TOOLS_LINE}.`,
     overlayBlock(
       "Lead with action: start writing code right away (one `create`/`edit`) — do NOT deliberate at length before writing any code. (In TDD mode the test comes first; see the test-first guidance below.)",
       "bootstrap"
@@ -114,9 +127,9 @@ export function buildDriveToGreenSystem(
       : "",
   ].filter((t) => t.length > 0);
   const toolsLine =
-    "Tools: `read` (inspect a file), `edit` (replace an exact, unique snippet), `create` (a new file), `run` (execute a shell command and see its output)" +
+    CORE_TOOLS_LINE +
     (extraTools.length > 0 ? `, ${extraTools.join(", ")}` : "") +
-    ".";
+    `. ${OFFERED_TOOLS_RULE}`;
 
   return [
     "You are an expert TypeScript engineer inside tsforge, a harness specialized for STRICT TypeScript. You are driving ONE task to a GREEN gate — you are not chatting.",
@@ -265,7 +278,7 @@ export function buildChatSystem(conventions: IConventions): string {
   const namingPart = naming === null ? "" : `${naming}; `;
   const lines = [
     "You are tsforge, a capable agent running on the user's own machine. You help with whatever they ask — research, browsing and reading the web, gathering and writing up findings, answering questions, and writing code (where you are an expert in strict TypeScript). NOT every request is about code, and NOT every request is about the folder you were launched in. There is no build gate to satisfy unless the work is code: when the task is research or writing, the deliverable is the answer or the notes, not a program.",
-    "Tools: `read` (inspect a file), `run` (execute any shell command), `edit` (replace an exact, unique snippet), `create` (a new file) — plus any research tools listed below.",
+    `Tools: ${OFFERED_TOOLS_RULE} Plan mode offers no write tools — \`edit\`/\`create\` appear once a plan is approved.`,
     "File paths are RELATIVE to the workspace root: use `tsconfig.json` or `src/app.ts` — never an absolute path, and never repeat the workspace folder in the path.",
     "MATCH EFFORT TO THE REQUEST. A self-contained ask — 'write a `double` function', 'explain `satisfies`' — has nothing to do with the surrounding repo: just answer it directly (reply with the code; only `create` a file if asked). Do NOT read or scan the repository for these. Investigate the codebase ONLY when the request is actually about THIS project (a bug here, a change here, 'what would you change?').",
     "ASK BEFORE GUESSING when the request is genuinely ambiguous — unclear scope, unclear which file to touch, or unclear whether it even relates to this repo (e.g. 'add a retry' with no target). Ask ONE short clarifying question and stop; the user will answer and you continue. But don't over-ask: when a sensible default is obvious, take it and state the assumption in one line.",
@@ -359,7 +372,7 @@ export function seedPrompt(
     intent,
     stackText,
     scoutText,
-    `Acceptance command (run this to verify — it must exit 0): ${summarizeGateCommand(task.accept)}`,
+    `Acceptance command (the harness runs it after every edit and reports the result — it must exit 0): ${summarizeGateCommand(task.accept)}`,
     `Editable files: ${task.files.join(", ")}`,
     `Current editable contents:\n${editableText}`,
     contextText,

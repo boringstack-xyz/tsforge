@@ -52,6 +52,33 @@ export interface IMemoryLedger {
   readonly entries: readonly ILedgerEntry[];
 }
 
+/** One gate rule's history across every project on this machine. */
+export interface IRuleTrips {
+  /** Distinct session ids in which the rule failed and was then fixed (capped). */
+  readonly sessions: readonly string[];
+  /** ms timestamp of the most recent occurrence (for decay). */
+  readonly lastSeen: number;
+}
+
+/** The user-level ledger (`~/.tsforge/rule-lessons.json`), keyed by gate rule. */
+export interface IRuleLedger {
+  readonly version: 1;
+  readonly rules: Readonly<Record<string, IRuleTrips>>;
+}
+
+/** A rule that keeps costing fix cycles, with how many sessions it hit. */
+export interface IRecurringRule {
+  readonly rule: string;
+  readonly sessions: number;
+}
+
+/** One sighting of a rule, from a mined candidate or a project ledger entry. */
+export interface IRuleSighting {
+  readonly rule: string;
+  readonly session: string;
+  readonly seen: number;
+}
+
 /** Empty ledger for a repo with no memory yet. */
 export const EMPTY_LEDGER: IMemoryLedger = { version: 1, entries: [] };
 

@@ -12,6 +12,7 @@ import {
   type ILedgerEntry,
   type IMemoryLedger,
 } from "./memory.types";
+import { rememberRuleSightings } from "./rule-lessons";
 
 const MEMORY_DIR = ".tsforge";
 const LEDGER_FILE = "memory.json";
@@ -251,6 +252,17 @@ export async function consolidate(
     join(cwd, MEMORY_DIR, LEARNED_RULES_FILE),
     `${JSON.stringify(active, null, 2)}\n`
   );
+
+  // The same sightings, by RULE, in the user-level ledger — the channel that
+  // actually recurs (see rule-lessons.ts). Best-effort: the project ledger
+  // above is already saved.
+  await rememberRuleSightings(
+    merged.entries.map((e) => ({
+      rule: e.rule,
+      session: e.source,
+      seen: e.lastSeen,
+    }))
+  ).catch(() => undefined);
 
   return active.length;
 }

@@ -25,6 +25,22 @@ next run → loaded as TTSR rules → fire only if the model re-commits the patt
 
 Both the [headless loop](/loop/validation/) and the [interactive session](/cli/interactive/) write lessons at the end of a run and load them at the start of the next one.
 
+## Rule-level lessons (across projects)
+
+The snippet lessons above only activate when the same line of code fails twice in one repo, which is rare. The second channel counts the **rule** instead, at the **user** level, so every project contributes:
+
+```
+any run ends      → which gate rules failed and were fixed
+                  → ~/.tsforge/rule-lessons.json  (rule → distinct sessions, last seen)
+build session starts → the rules that failed in ≥ 3 sessions, most frequent first (up to 5),
+                       are named in the build prompt with what each one requires
+```
+
+- Only rules with a documented fix are named; bare compiler codes (`TS2322`) and non-pattern verdicts (a failing test, an unreachable file) are not.
+- A rule unseen for ~45 days drops off the list.
+- Opening an existing project folds its `.tsforge/memory.json` into the user-level ledger, so older projects count without re-running anything.
+- Chat sessions never get the block; it is about the gate. `TSFORGE_NO_RULE_LESSONS=1` turns it off.
+
 ## Why this beats plain recall
 
 A learned lesson becomes a **deterministic trigger**, not text the model might or might not read. When the pattern recurs mid-stream, tsforge interrupts and injects the known fix. This is the same mechanism as a built-in [TTSR](/uplift/ttsr/) rule. So memory rides the gate's enforcement rather than hoping for recall.
@@ -32,7 +48,7 @@ A learned lesson becomes a **deterministic trigger**, not text the model might o
 ## Safety
 
 - **Non-blocking only.** Auto-writes only ever produce TTSR guidance rules (they nudge and self-disable after 3 fires per run). They never change gate severity or block a build, so a wrong lesson can nudge but can never wedge.
-- **Local + inspectable.** Everything lives under `.tsforge/` in the repo. Nothing is sent anywhere.
+- **Local + inspectable.** Everything lives under `.tsforge/` in the repo, plus `~/.tsforge/rule-lessons.json` (rule ids and session ids only — no code). Nothing is sent anywhere.
 - **Accumulation ≠ injection.** A large ledger costs a new session nothing. Learned rules fire only on the actual mistake.
 
 ## Inspecting and clearing
@@ -50,6 +66,7 @@ The files are plain JSON you can read, edit, commit, or delete:
 | --- | --- |
 | `.tsforge/memory.json` | the full ledger (every candidate lesson with `hits`, `source`, `lastSeen`) |
 | `.tsforge/learned-rules.json` | the active subset, loaded as TTSR rules each run |
+| `~/.tsforge/rule-lessons.json` | per-user: each gate rule with the sessions it failed in, across all projects |
 
 `.tsforge/` is git-ignored by default; commit `learned-rules.json` if you want the team to share a repo's lessons.
 

@@ -307,7 +307,8 @@ export const CREATE_TOOL = {
   type: "function",
   function: {
     name: TOOL_NAME.create,
-    description: "Create a new file with the given content.",
+    description:
+      "Create a NEW file with the given content. Rejected if the file already exists — change an existing file with `edit`.",
     parameters: {
       type: "object",
       properties: {
@@ -345,7 +346,7 @@ export const RUN_TOOL = {
   function: {
     name: TOOL_NAME.run,
     description:
-      "Run a shell command in the working directory and get its stdout/stderr/exit code. Use this to run the acceptance command, `tsc`, `eslint`, or `bun test` and see the real result — don't guess whether your code passes.",
+      "Run a shell command in the working directory and get its stdout/stderr/exit code. Use it to see a real result instead of guessing — a quick probe (`bun -e '…'`), a single test, a build step. Which commands are appropriate depends on the mode: follow the system prompt on whether the harness runs the gate for you.",
     parameters: {
       type: "object",
       properties: { command: { type: "string" } },
@@ -358,7 +359,8 @@ export const READ_TOOL = {
   type: "function",
   function: {
     name: TOOL_NAME.read,
-    description: "Read a file's current contents from the working directory.",
+    description:
+      "Read a file's current contents from the working directory. The result is headed `¶path#HASH` — the hash identifies this exact version of the file (`edit_lines` takes it as its anchor).",
     parameters: {
       type: "object",
       properties: { file: { type: "string" } },
@@ -1777,7 +1779,7 @@ export const ASK_USER_TOOL = {
   function: {
     name: TOOL_NAME.askUser,
     description:
-      "Ask the human ONE specific, bounded question when you are genuinely blocked on a DECISION only they can make — an ambiguous requirement, a product choice, a missing credential — and cannot proceed sensibly on your own. This is a last resort, not a substitute for investigating the code: try `read`/`search` first. Do NOT use it to narrate progress or ask permission for routine work. Ask one concrete question with the options you're weighing; the human answers and you continue. If no human is available (an unattended run), you'll be told to proceed with your best judgment.",
+      "Ask the human ONE specific, bounded question when you are genuinely blocked on a DECISION only they can make — an ambiguous requirement, a product choice, a missing credential — and cannot proceed sensibly on your own. This is a last resort, not a substitute for investigating: look with the tools you have first. Do NOT use it to narrate progress or ask permission for routine work. Ask one concrete question with the options you're weighing; the human answers and you continue. If no human is available (an unattended run), you'll be told to proceed with your best judgment.",
     parameters: {
       type: "object",
       properties: {
@@ -1949,7 +1951,7 @@ const PLAN_ITEM_SCHEMA = {
       type: "array",
       items: { type: "string" },
       description:
-        "Optional relative paths this item touches — prefer 1–3; split if more.",
+        "Optional relative paths this item touches, when known. A vertical slice may list several — never split a working feature just to shorten this list.",
     },
     verify: {
       type: "string",
@@ -1978,8 +1980,10 @@ export const PRESENT_PLAN_TOOL = {
     name: TOOL_NAME.presentPlan,
     description:
       "Present the structured plan for human approval. Call when ready — do NOT dump JSON into chat. " +
-      "Decompose for execution: contracts/types before implementation before sibling tests; " +
-      "one outcome per item; files 1–3 paths when known (split by module boundary); " +
+      "Decompose for execution: one shippable outcome per item; for something new prefer " +
+      "VERTICAL feature slices (one feature end-to-end, then the next) over layer-first " +
+      "(all types, then all api, then all pages), with a slice's contracts and tests nested " +
+      "under it; `files` is a hint when known; " +
       "parent + children over one mega-item; NEVER an item for run tests/lint/the gate " +
       "(harness gate validates every task_complete); verify is a hint only; " +
       "kind may be investigate|create|modify|test (advisory). " +
@@ -1995,7 +1999,7 @@ export const PRESENT_PLAN_TOOL = {
         items: {
           type: "array",
           description:
-            "Non-empty nested checklist. Order: contracts → impl → tests when applicable.",
+            "Non-empty nested checklist, in the order it should be built.",
           items: PLAN_ITEM_SCHEMA,
         },
         plan: {

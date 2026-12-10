@@ -9,12 +9,29 @@ export {
   ruleName,
 } from "./consolidate";
 export {
+  EMPTY_RULE_LEDGER,
+  MAX_SURFACED_RULES,
+  MIN_SESSIONS_TO_SURFACE,
+  RULE_LESSONS_MARKER,
+  loadRuleLedger,
+  parseRuleLedger,
+  recordSightings,
+  recurringRules,
+  rememberRuleSightings,
+  ruleLedgerPath,
+  ruleLessonsBlock,
+} from "./rule-lessons";
+export {
   EMPTY_LEDGER,
   MIN_HITS_TO_ACTIVATE,
   DECAY_MS,
   type ICandidateLesson,
   type ILedgerEntry,
   type IMemoryLedger,
+  type IRecurringRule,
+  type IRuleLedger,
+  type IRuleSighting,
+  type IRuleTrips,
 } from "./memory.types";
 export {
   DECISION_CONTEXT,

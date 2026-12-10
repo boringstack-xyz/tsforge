@@ -65,6 +65,22 @@ export const flags = {
    *  on simple tasks; withhold with TSFORGE_NO_SCRIPT (the A/B / kill switch). It
    *  makes no network calls, so default-on keeps eval sweeps deterministic. */
   scriptTool: (): boolean => !isOn(ENV_FLAG.noScriptTool),
+  /** Think while PLANNING (plan mode / greenfield discovery). ON by default:
+   *  a plan is the one place where deliberating first pays for itself — every
+   *  later turn executes it. Set TSFORGE_NO_PLAN_THINKING=1 for a model whose
+   *  template has no thinking toggle or that plans worse with it. */
+  planThinking: (): boolean => !isOn(ENV_FLAG.noPlanThinking),
+  /** Hold the research-only tools (the Hacker News / Stack Exchange readers)
+   *  and their guidance back until the session first searches the web. ON by
+   *  default: most sessions write code and never research, and those tools
+   *  cost every request about 1.5k tokens. TSFORGE_NO_DEFER_TOOLS=1 offers them from the
+   *  first turn, as before. */
+  deferResearchTools: (): boolean => !isOn(ENV_FLAG.noDeferTools),
+  /** Tell a build session which gate rules past sessions tripped most (read
+   *  from `~/.tsforge/rule-lessons.json`). ON by default; set
+   *  TSFORGE_NO_RULE_LESSONS=1 to keep the prompt identical across machines
+   *  (A/B runs) or if the block does not help your model. */
+  ruleLessons: (): boolean => !isOn(ENV_FLAG.noRuleLessons),
   /** Withhold the read-only `git_context` tool on existing-code runs (default ON;
    *  set to "1" to force off, e.g. for eval sweeps or non-git workspaces). */
   noGitTool: (): boolean => isOn(ENV_FLAG.noGitTool),

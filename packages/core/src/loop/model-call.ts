@@ -24,6 +24,8 @@ const PRESENT_PLAN_NAME = TOOL_NAME.presentPlan;
 /** Greenfield product-plan tool — only useful during Session.setGreenfieldMode. */
 const PRODUCT_PLAN_NAME = TOOL_NAME.productPlan;
 
+const NO_TOOLS_WITHHELD: ReadonlySet<string> = new Set();
+
 /** The minimal shape shared by advertised tools and MCP tool schemas. */
 interface INamedTool {
   readonly function: { readonly name: string; readonly description?: string };
@@ -42,12 +44,17 @@ interface IToolWiring {
  *    do, and thinking-on is a known source of prose-before-the-call malformed
  *    output; `required` + thinking-off is the cleanest tool call.
  * 2. While REPAIRING (gate errors outstanding) always think, so repair converges.
- * 3. Otherwise honour the per-send override, then the session config
+ * 3. While PLANNING think, unless this send explicitly turned thinking off.
+ *    The session default is thinking-off ("fast creation"), which is right
+ *    for writing code and wrong for deciding what to build: planning used to
+ *    run with the same setting as a one-line edit.
+ * 4. Otherwise honour the per-send override, then the session config
  *    (undefined = let the provider default).
  */
 export function selectThinking(opts: {
   forceNoThinking: boolean;
   repairing: boolean;
+  planning?: boolean;
   activeThinking: boolean | undefined;
   configured: boolean | undefined;
 }): boolean | undefined {
@@ -56,6 +63,10 @@ export function selectThinking(opts: {
   }
 
   if (opts.repairing) {
+    return true;
+  }
+
+  if (opts.planning === true && opts.activeThinking !== false) {
     return true;
   }
 
@@ -76,9 +87,16 @@ export function offeredToolsFor<T extends INamedTool, U extends INamedTool>(
   mcpSchemas: readonly U[],
   wiring: readonly IToolWiring[] = [],
   offerTaskTools = false,
-  greenfieldMode = false
+  greenfieldMode = false,
+  withheld: ReadonlySet<string> = NO_TOOLS_WITHHELD
 ): (T | U)[] {
   const scoped = tools.filter((t) => {
+    // Deferred groups (see Session.deferredResearchTools): still in the
+    // session's tool list, just not advertised until something loads them.
+    if (withheld.has(t.function.name)) {
+      return false;
+    }
+
     if (!offerTaskTools && TASK_TOOL_NAMES.has(t.function.name)) {
       return false;
     }

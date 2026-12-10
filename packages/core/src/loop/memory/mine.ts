@@ -37,7 +37,7 @@ const NON_PATTERN_VERDICTS = new Set<string>([
   "gate-nonzero",
 ]);
 
-function isLearnableRule(rule: string): boolean {
+export function isLearnableRule(rule: string): boolean {
   return !NON_PATTERN_VERDICTS.has(rule);
 }
 

@@ -143,8 +143,10 @@ test("the Tools inventory lists check and pull_conventions when they are offered
   // Neither leaks into the inventory when not offered.
   const neither = buildDriveToGreenSystem(DEFAULT_CONVENTIONS, false, false);
   const toolsLine =
-    neither.split("\n").find((l) => l.startsWith("Tools:")) ?? "";
+    neither.split("\n").find((l) => l.startsWith("Core tools:")) ?? "";
 
+  // Guard the lookup itself: an empty line makes every not.toContain pass.
+  expect(toolsLine).toContain("`read`");
   expect(toolsLine).not.toContain("check");
   expect(toolsLine).not.toContain("pull_conventions");
 });
@@ -191,7 +193,7 @@ test("a resumed offerCheck session refreshes its system prompt to the check-awar
 test("the Tools inventory lists pull_conventions alone when only offerConventions is set", () => {
   const prompt = buildDriveToGreenSystem(DEFAULT_CONVENTIONS, false, true);
   const toolsLine =
-    prompt.split("\n").find((l) => l.startsWith("Tools:")) ?? "";
+    prompt.split("\n").find((l) => l.startsWith("Core tools:")) ?? "";
 
   expect(toolsLine).toContain("`pull_conventions`");
   expect(toolsLine).not.toContain("`check`");

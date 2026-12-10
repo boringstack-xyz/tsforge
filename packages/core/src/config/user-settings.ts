@@ -92,7 +92,7 @@ export const SETTINGS: Readonly<Record<string, ISettingDef>> = {
 const PASSTHROUGH_RE = /^TSFORGE_[A-Z0-9_]+$/u;
 
 /** `$TSFORGE_HOME` when set (tests, sandboxes), else the real home dir. */
-function tsforgeHome(): string {
+export function tsforgeHome(): string {
   return process.env.TSFORGE_HOME ?? homedir();
 }
 
