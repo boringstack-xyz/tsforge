@@ -1,11 +1,33 @@
 /** Hoisted: this runs on the innermost per-row paint loop (~200×/frame), and
  *  compiling a fresh RegExp per call was a measurable share of frame cost.
  *  Global-flag `lastIndex` is reset by String.replace, so sharing is safe. */
-const SGR_CODES = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
+const ESC_CHAR = String.fromCharCode(27);
+const BEL_CHAR = String.fromCharCode(7);
 
-/** Strip SGR color codes so cell-grid paint never treats escapes as glyphs. */
+/** One SGR colour/style code: `ESC [ … m`. */
+export const SGR_SOURCE = `${ESC_CHAR}\\[[0-9;]*m`;
+
+/**
+ * One OSC 8 hyperlink marker — the opener (`ESC ] 8 ; params ; URL ST`) or the
+ * closer (the same with an empty URL). ST is `ESC \` or BEL. Like SGR it
+ * occupies no cell: the terminal shows only the text between the two markers.
+ */
+export const OSC8_SOURCE = `${ESC_CHAR}\\]8;[^${ESC_CHAR}${BEL_CHAR}]*(?:${ESC_CHAR}\\\\|${BEL_CHAR})`;
+
+/** Every escape the transcript carries that takes no screen cell. */
+export const ZERO_WIDTH_SOURCE = `${SGR_SOURCE}|${OSC8_SOURCE}`;
+
+const ZERO_WIDTH_CODES = new RegExp(ZERO_WIDTH_SOURCE, "gu");
+
+/**
+ * Strip everything that takes no screen cell — SGR colour codes AND OSC 8
+ * hyperlink markers — so width math and cell-grid paint never treat escapes
+ * as glyphs. (The name is historical: it stripped only SGR, so a `file:line`
+ * link's hidden URL was measured, wrapped and truncated as visible text —
+ * rows came out the wrong width and the URL spilled onto the screen.)
+ */
 export function stripSgr(text: string): string {
-  return text.replace(SGR_CODES, "");
+  return text.replace(ZERO_WIDTH_CODES, "");
 }
 
 const MOUSE_REPORT_G = new RegExp(

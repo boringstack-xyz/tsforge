@@ -1,3 +1,12 @@
+/** How a markdown table is laid out. */
+export interface ITableLayout {
+  /** Columns the drawn table may take. `Infinity` = as wide as its cells. */
+  width: number;
+  /** Emit the table as one encoded line (see frame/table-layout) for the pane
+   *  to draw at paint time, instead of drawing it now. */
+  reflow: boolean;
+}
+
 export interface IRenderOptions {
   /** Emit ANSI color codes (terminal) vs plain text (log files). Default true. */
   color?: boolean;

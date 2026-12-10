@@ -1,6 +1,14 @@
 import { highlight } from "cli-highlight";
 import { STYLE, paint } from "./style";
 import { table } from "./box";
+import { encodeTable } from "./frame/table-layout";
+import type { ITableLayout } from "./render.types";
+
+/** No width known (a plain log): draw tables at their natural width. */
+const NATURAL: ITableLayout = {
+  width: Number.POSITIVE_INFINITY,
+  reflow: false,
+};
 
 /**
  * Markdown → terminal formatting, shared by the settled-message renderer
@@ -14,14 +22,18 @@ import { table } from "./box";
  * `| a | b |` tables constantly — raw they're unreadable pipe soup). Other prose
  * passes through.
  */
-export function renderMarkdown(text: string, color: boolean): string {
+export function renderMarkdown(
+  text: string,
+  color: boolean,
+  layout: ITableLayout = NATURAL
+): string {
   return text
     .split(/(```[\s\S]*?```)/g)
     .map((part) => {
       const fence = /^```([\w-]*)\n?([\s\S]*?)\n?```$/.exec(part);
 
       if (fence === null) {
-        return formatTables(part, color);
+        return formatTables(part, color, layout);
       }
 
       const lang =
@@ -52,8 +64,21 @@ function tableCells(line: string): string[] {
     .map((c) => c.trim());
 }
 
-/** Replace each GFM table block in `text` with a box-drawn table; leave the rest. */
-export function formatTables(text: string, color: boolean): string {
+/** Cells of one row, with `**bold**` / `` `code` `` styled like prose is. */
+function styledCells(line: string, color: boolean): string[] {
+  return tableCells(line).map((cell) => styleInline(cell, color));
+}
+
+/**
+ * Replace each GFM table block in `text` with a box-drawn table that fits
+ * `layout.width`; leave the rest. With `layout.reflow` the table is emitted as
+ * one encoded line instead, for the pane to draw at whatever width it has.
+ */
+export function formatTables(
+  text: string,
+  color: boolean,
+  layout: ITableLayout = NATURAL
+): string {
   const lines = text.split("\n");
   const out: string[] = [];
 
@@ -65,15 +90,17 @@ export function formatTables(text: string, color: boolean): string {
       header.includes("|") &&
       isTableSeparator(lines[i + 1])
     ) {
-      const rows: string[][] = [tableCells(header)];
+      const rows: string[][] = [styledCells(header, color)];
       let j = i + 2;
 
       while (j < lines.length && (lines[j]?.includes("|") ?? false)) {
-        rows.push(tableCells(lines[j] ?? ""));
+        rows.push(styledCells(lines[j] ?? "", color));
         j += 1;
       }
 
-      out.push(table(rows, color));
+      out.push(
+        layout.reflow ? encodeTable(rows) : table(rows, color, layout.width)
+      );
       i = j;
     } else {
       out.push(header ?? "");
