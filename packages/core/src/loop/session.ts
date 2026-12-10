@@ -79,6 +79,14 @@ import { resolveChatwootCapability } from "./tools/chatwoot-ops";
 import { resolveTwentyCapability } from "./tools/twenty-ops";
 import { suppressedIntegrationServers } from "./tools/integration-servers";
 import { suppressCuratedSchemas } from "./tools/integration-common";
+import {
+  deferrableServers,
+  mcpServerOf,
+  serversMentioned,
+  withDeferredStubs,
+} from "./tools/mcp-deferral";
+import type { IToolSchema } from "../mcp";
+import { shouldWarmPrompt } from "./warm-prompt";
 import type { PolicyMode, IPolicyRules } from "../policy";
 import { mergePolicyRules } from "../policy";
 import type { ProfileId } from "../config/profiles";
@@ -1173,19 +1181,54 @@ For research, start with \`web_search\` or \`web_fetch\`. The dedicated readers 
 
 const NO_DEFERRED_TOOLS: ReadonlySet<string> = new Set();
 
-/** Research-only tools: useless until the session is actually researching.
- *  The general web tools (\`web_search\`, \`web_fetch\`, \`web_browse\`,
- *  \`package_*\`) are NOT here — a coding session uses them for one-off
- *  lookups and the prompt names them — and neither are \`note\` / \`append\`. */
-const DEFERRED_RESEARCH_TOOLS: ReadonlySet<string> = new Set(
+/** The whole-discussion readers that need no browser (hn_*, se_*). */
+const WEB_READER_TOOLS: ReadonlySet<string> = new Set(
   sitePluginTools({ web: true }).map((t) => t.function.name)
 );
+
+/** Research-only tools: the site readers, useless until the session is
+ *  actually researching. The general web tools (\`web_search\`, \`web_fetch\`,
+ *  \`web_browse\`, \`package_*\`) are NOT here — a coding session uses them for
+ *  one-off lookups and the prompt names them — and neither are \`note\` /
+ *  \`append\`, nor the browser_* tools: with the extension paired the user can
+ *  ask about a tab at any time. */
+const DEFERRED_RESEARCH_TOOLS: ReadonlySet<string> = new Set([
+  ...WEB_READER_TOOLS,
+  ...sitePluginTools({ browser: true }).map((t) => t.function.name),
+]);
+
+/** The tools that drive the user's browser. */
+const BROWSER_TOOL_NAMES: ReadonlySet<string> = new Set(
+  browserTools({ browser: true, vision: true })
+    .map((t) => t.function.name)
+    .filter((name) => !DEFERRED_RESEARCH_TOOLS.has(name))
+);
+
+/** Tools that only work through a paired Chrome extension: the browser_*
+ *  tools and the readers that ride the bridge (reddit_*). */
+const BRIDGE_ONLY_TOOLS: ReadonlySet<string> = new Set([
+  ...BROWSER_TOOL_NAMES,
+  ...[...DEFERRED_RESEARCH_TOOLS].filter((n) => !WEB_READER_TOOLS.has(n)),
+]);
 
 /** Calling one of these is what marks a session as researching. */
 const RESEARCH_TRIGGER_TOOLS: ReadonlySet<string> = new Set([
   TOOL_NAME.webSearch,
   TOOL_NAME.webFetch,
+  ...BROWSER_TOOL_NAMES,
 ]);
+
+/** Marker of the note that stands in for the browser tools while the Chrome
+ *  extension is enabled but not paired. */
+export const BROWSER_UNPAIRED_MARKER = "## Browser (not paired)";
+
+const BROWSER_UNPAIRED_NOTE = `${BROWSER_UNPAIRED_MARKER}
+The browser_* tools that read the user's Chrome tabs are added once the tsforge Chrome extension pairs. It is not paired now: if the user asks about a tab, tell them to pair it with /browser.`;
+
+/** How long the boot warm-up waits for the Chrome extension to pair (pairing
+ *  adds the browser tools, which changes the prefix being warmed). */
+const BROWSER_SETTLE_MS = 3000;
+const BROWSER_SETTLE_STEP_MS = 100;
 
 /** Stable prefix of the delegation block — the sentinel `setDelegation` checks to
  *  stay idempotent across resumed/rebuilt sessions (so the prompt can't grow). */
@@ -2931,14 +2974,72 @@ export class Session {
       NOTE_TOOL,
       APPEND_TOOL,
     ]);
-    this.guideOnce(BROWSER_MARKER, BROWSER_RESEARCH_GUIDANCE);
-    this.guideOnce(SOURCES_MARKER, SOURCES_GUIDANCE);
 
-    for (const g of sitePluginGuidance({ browser: true })) {
-      this.guideOnce(g.marker, g.text);
+    // An enabled bridge with no extension paired can do nothing yet: its
+    // tools and playbook wait for the pairing (see syncBrowserGuidance)
+    // instead of riding every request of a session that never researches.
+    if (!flags.deferResearchTools()) {
+      this.guideOnce(BROWSER_MARKER, BROWSER_RESEARCH_GUIDANCE);
+      this.loadResearchGuidance({ browser: true });
+    } else {
+      this.syncBrowserGuidance();
     }
 
     return status;
+  }
+
+  /** The Chrome extension is paired (now, or since the last request). */
+  private browserLive(): boolean {
+    const status = this.ctx.tool.browser?.bridge.status();
+
+    return (
+      status !== undefined && status !== "listening" && status !== "in-use"
+    );
+  }
+
+  /**
+   * The extension is paired (at boot, or since the last request): say how to
+   * drive the browser. The research playbook still waits for the session to
+   * research — unless it already has, in which case the readers that ride
+   * the bridge (reddit_*) get their part of it now.
+   */
+  private syncBrowserGuidance(): void {
+    const system = this.ctx.messages[0];
+
+    if (!this.browserLive()) {
+      // Enabled, nothing paired: one line so the model can say what is
+      // missing instead of not knowing the browser exists.
+      if (this.ctx.tool.browser?.bridge.status() === "listening") {
+        this.guideOnce(BROWSER_UNPAIRED_MARKER, BROWSER_UNPAIRED_NOTE);
+      }
+
+      return;
+    }
+
+    if (system?.role === "system") {
+      system.content = system.content.replace(
+        `\n\n${BROWSER_UNPAIRED_NOTE}`,
+        ""
+      );
+    }
+
+    this.guideOnce(BROWSER_MARKER, BROWSER_RESEARCH_GUIDANCE);
+
+    if (this.hasResearchPlaybook()) {
+      this.loadResearchGuidance({ browser: true });
+    }
+  }
+
+  /** Wait (briefly) for an enabled, still-unpaired bridge to pair. */
+  private async browserSettled(): Promise<void> {
+    const bridge = this.ctx.tool.browser?.bridge;
+    const deadline = performance.now() + BROWSER_SETTLE_MS;
+
+    while (bridge?.status() === "listening" && performance.now() < deadline) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, BROWSER_SETTLE_STEP_MS);
+      });
+    }
   }
 
   /** Web-tools research without the Chrome bridge still gets the direct site
@@ -2957,10 +3058,10 @@ export class Session {
       return;
     }
 
-    this.loadResearchGuidance();
+    this.loadResearchGuidance({ web: true });
   }
 
-  private loadResearchGuidance(): void {
+  private loadResearchGuidance(caps: { web?: true; browser?: true }): void {
     const system = this.ctx.messages[0];
 
     // The stand-in note says the readers are still to come; once they are
@@ -2974,7 +3075,7 @@ export class Session {
 
     this.guideOnce(SOURCES_MARKER, SOURCES_GUIDANCE);
 
-    for (const g of sitePluginGuidance({ web: true })) {
+    for (const g of sitePluginGuidance(caps)) {
       this.guideOnce(g.marker, g.text);
     }
   }
@@ -3022,6 +3123,22 @@ export class Session {
    * the session first searches. They stay in `this.tools` — this only filters
    * what is advertised, so loading them later is a flag flip, not a rebuild.
    */
+  private deferredTools(): ReadonlySet<string> {
+    const research = this.deferredResearchTools();
+
+    if (
+      this.ctx.tool.browser === undefined ||
+      this.browserLive() ||
+      !flags.deferResearchTools()
+    ) {
+      return research;
+    }
+
+    // Enabled but unpaired: every browser_* / reddit_* call would only say
+    // "pair the extension" — hold them until it is.
+    return new Set([...research, ...BRIDGE_ONLY_TOOLS]);
+  }
+
   private deferredResearchTools(): ReadonlySet<string> {
     if (
       !flags.webTools() ||
@@ -3053,7 +3170,9 @@ export class Session {
     // Keyed on the PLAYBOOK, not on researchLoaded(): the call that triggers
     // this is already in the transcript, so that check is true by now.
     if (!this.hasResearchPlaybook()) {
-      this.loadResearchGuidance();
+      // The readers that ride the bridge get their part from
+      // syncBrowserGuidance, on the next request, if the extension is paired.
+      this.loadResearchGuidance({ web: true });
     }
   }
 
@@ -3171,6 +3290,7 @@ export class Session {
     this.repairing = false; // fresh send starts in (fast, thinking-off) creation mode
     resetDriveConvergence(this.state);
     this.lastUserPrompt = text;
+    this.loadMcpServersMentioned(text);
 
     // The TtsrManager persists for the whole session, so per-rule silencing and
     // the global interrupt cap must reset per user message — otherwise a rule
@@ -3299,6 +3419,167 @@ export class Session {
     });
   }
 
+  /**
+   * The tools advertised on the next request: the mode's built-ins minus what
+   * is deferred, plus the MCP schemas (a large server as stubs until used).
+   */
+  private offeredTools(): ReturnType<typeof offeredToolsFor> {
+    this.syncBrowserGuidance();
+
+    const offered = offeredToolsFor(
+      this.tools,
+      this.planMode,
+      this.mcpSchemas(),
+      activeOverlay()?.toolOverrides ?? [],
+      this.activePlanId !== null && this.activePlanId.length > 0,
+      this.greenfieldMode,
+      this.deferredTools()
+    );
+
+    // An auto gate waiting for code, or a gate the user cleared: the gate-only
+    // tools have nothing to act on — `check` would lint an empty workspace and
+    // `pull_conventions` pushes TS house rules into non-code work. (A session
+    // that was simply never given a gate — e.g. a host that attaches one per
+    // slice — keeps them.)
+    return this.buildModeSuppressed()
+      ? offered.filter((t) => !GATE_ONLY_TOOLS.has(t.function.name))
+      : offered;
+  }
+
+  /** The in-flight boot warm-up, so a send that changes the tool list can
+   *  stop it (see {@link warmPrompt}). */
+  private warming: AbortController | null = null;
+
+  /**
+   * Have a LOCAL model server read the session's fixed prefix — the tools and
+   * the system prompt — before the user's first message arrives.
+   *
+   * That prefix is most of a first request (tens of thousands of tokens), and
+   * a local server reads it at a couple of thousand tokens a second: the first
+   * reply used to wait on it. The time the user spends typing is free, so the
+   * prefix is sent then; the server keeps what it read and the real request
+   * only has to add the message. Stopped at the first generated token — the
+   * reading is the point, not the reply. Best effort: any failure is silent
+   * and the first request simply pays for itself as before.
+   *
+   * Never for a remote API, where the same request is billed: `baseUrl` is
+   * the endpoint the provider talks to.
+   */
+  async warmPrompt(baseUrl: string | undefined): Promise<boolean> {
+    if (!shouldWarmPrompt(baseUrl)) {
+      return false;
+    }
+
+    // Pairing changes the tool list; warm the prefix the first request will
+    // really send. The user may send that request while we wait.
+    await this.browserSettled();
+
+    const system = this.ctx.messages[0];
+
+    if (this.ctx.messages.length !== 1 || system === undefined) {
+      return false;
+    }
+
+    const abort = new AbortController();
+    const enableThinking = selectThinking({
+      forceNoThinking: false,
+      repairing: false,
+      planning: this.isPlanning(),
+      activeThinking: undefined,
+      configured: this.cfg.enableThinking,
+    });
+
+    this.warming = abort;
+
+    try {
+      await this.provider.complete([system, { role: "user", content: "." }], {
+        tools: this.offeredTools(),
+        toolChoice: "auto",
+        temperature: this.cfg.temperature ?? DEFAULT_TEMPERATURE,
+        ...(enableThinking === undefined ? {} : { enableThinking }),
+        signal: abort.signal,
+        onToken: () => {
+          abort.abort();
+        },
+      });
+    } catch (err) {
+      trace("session.warmPrompt", err);
+    } finally {
+      if (this.warming === abort) {
+        this.warming = null;
+      }
+    }
+
+    return true;
+  }
+
+  /** The MCP schemas to advertise — see mcp-deferral for the stubs. */
+  private mcpSchemas(): IToolSchema[] {
+    const schemas = suppressCuratedSchemas(
+      this.ctx.tool.mcpRegistry?.toolSchemas() ?? [],
+      suppressedIntegrationServers(this.ctx.tool)
+    );
+
+    return flags.deferMcpTools()
+      ? withDeferredStubs(schemas, this.mcpLoaded())
+      : schemas;
+  }
+
+  /**
+   * MCP servers already in use. The set is shared with the tool dispatcher,
+   * which adds a server on its first call. A resumed session starts from its
+   * transcript: a server it called before is loaded from the first request.
+   */
+  private mcpLoaded(): Set<string> {
+    const known = this.ctx.tool.mcpLoaded;
+
+    if (known !== undefined) {
+      return known;
+    }
+
+    const loaded = new Set<string>();
+
+    for (const message of this.ctx.messages) {
+      for (const call of message.role === "assistant"
+        ? (message.toolCalls ?? [])
+        : []) {
+        const server = mcpServerOf(call.name);
+
+        if (server !== null) {
+          loaded.add(server);
+        }
+      }
+    }
+
+    this.ctx.tool.mcpLoaded = loaded;
+
+    return loaded;
+  }
+
+  /** The user named an integration ("file a Linear issue"): load it now, so
+   *  the first request already carries its real schemas. */
+  private loadMcpServersMentioned(text: string): void {
+    const registry = this.ctx.tool.mcpRegistry;
+
+    if (registry === undefined || !flags.deferMcpTools()) {
+      return;
+    }
+
+    const loaded = this.mcpLoaded();
+
+    for (const server of serversMentioned(
+      text,
+      deferrableServers(registry.toolSchemas())
+    )) {
+      if (!loaded.has(server)) {
+        loaded.add(server);
+        // The tool list just changed, so the prefix being warmed is no longer
+        // the one this request sends: stop reading it.
+        this.warming?.abort();
+      }
+    }
+  }
+
   /** The turn loop — separated so `send` can wrap it in abort handling. */
   /** One model call: stream thinking live, push the reply, and surface salvage +
    *  the highlighted answer. Keeps `drive`'s per-turn control flow lean. */
@@ -3325,29 +3606,7 @@ export class Session {
     // enforces a read-only command allowlist) — the model never sees a write
     // tool. Filtered per call, so `this.tools` is untouched and toggling the
     // mode off restores the full set with zero bookkeeping.
-    let offeredTools = offeredToolsFor(
-      this.tools,
-      this.planMode,
-      suppressCuratedSchemas(
-        this.ctx.tool.mcpRegistry?.toolSchemas() ?? [],
-        suppressedIntegrationServers(this.ctx.tool)
-      ),
-      activeOverlay()?.toolOverrides ?? [],
-      this.activePlanId !== null && this.activePlanId.length > 0,
-      this.greenfieldMode,
-      this.deferredResearchTools()
-    );
-
-    // An auto gate waiting for code, or a gate the user cleared: the gate-only
-    // tools have nothing to act on — `check` would lint an empty workspace and
-    // `pull_conventions` pushes TS house rules into non-code work. (A session
-    // that was simply never given a gate — e.g. a host that attaches one per
-    // slice — keeps them.)
-    if (this.buildModeSuppressed()) {
-      offeredTools = offeredTools.filter(
-        (t) => !GATE_ONLY_TOOLS.has(t.function.name)
-      );
-    }
+    let offeredTools = this.offeredTools();
 
     // Readonly-spin recovery: withhold read/search so soft text cannot be ignored.
     if (this.forceWriteTools && !this.planMode) {

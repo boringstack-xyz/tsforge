@@ -76,6 +76,16 @@ export const flags = {
    *  cost every request about 1.5k tokens. TSFORGE_NO_DEFER_TOOLS=1 offers them from the
    *  first turn, as before. */
   deferResearchTools: (): boolean => !isOn(ENV_FLAG.noDeferTools),
+  /** Advertise a large MCP server (Linear: 89 tools, ~35k tokens) as one-line
+   *  stubs until the session first uses it, then load its full schemas. ON by
+   *  default; the same TSFORGE_NO_DEFER_TOOLS=1 sends every schema in full
+   *  from the first turn. */
+  deferMcpTools: (): boolean => !isOn(ENV_FLAG.noDeferTools),
+  /** At REPL boot, have a LOCAL model server read the tools + system prompt
+   *  while the user is still typing, so the first reply does not wait on it
+   *  (see Session.warmPrompt). Never sent to a remote API. ON by default;
+   *  TSFORGE_NO_WARM_PROMPT=1 turns it off. */
+  warmPrompt: (): boolean => !isOn(ENV_FLAG.noWarmPrompt),
   /** Tell a build session which gate rules past sessions tripped most (read
    *  from `~/.tsforge/rule-lessons.json`). ON by default; set
    *  TSFORGE_NO_RULE_LESSONS=1 to keep the prompt identical across machines

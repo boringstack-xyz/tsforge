@@ -17,6 +17,7 @@ export const ENV_FLAG = {
   noScriptTool: "TSFORGE_NO_SCRIPT",
   noPlanThinking: "TSFORGE_NO_PLAN_THINKING",
   noDeferTools: "TSFORGE_NO_DEFER_TOOLS",
+  noWarmPrompt: "TSFORGE_NO_WARM_PROMPT",
   noRuleLessons: "TSFORGE_NO_RULE_LESSONS",
   noGitTool: "TSFORGE_NO_GIT_TOOL",
   noGithub: "TSFORGE_NO_GITHUB",

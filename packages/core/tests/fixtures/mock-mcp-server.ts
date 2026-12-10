@@ -18,6 +18,39 @@ function argText(params: unknown): string {
   return "";
 }
 
+/** Big mode (opt-in via env): MOCK_MCP_BIG=N adds N tools with long
+ *  descriptions and a required `id`, plus `list_things`, which requires
+ *  nothing — a server large enough to be advertised as stubs. */
+function bigTools(): unknown[] {
+  const count = Number(process.env.MOCK_MCP_BIG ?? "0");
+
+  if (!Number.isFinite(count) || count <= 0) {
+    return [];
+  }
+
+  const many = Array.from({ length: count }, (_, i) => ({
+    name: `save_thing_${String(i)}`,
+    description: `Create or update thing ${String(i)}. ${"Detailed guidance about every field. ".repeat(12)}`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "the thing to update" },
+        title: { type: "string", description: "its new title" },
+      },
+      required: ["id"],
+    },
+  }));
+
+  return [
+    ...many,
+    {
+      name: "list_things",
+      description: "List things.",
+      inputSchema: { type: "object", properties: {} },
+    },
+  ];
+}
+
 function handle(message: unknown): void {
   // Chatty mode (opt-in via env): log every message to stderr the way
   // mcp-remote does, to prove the transport never lets it reach the terminal.
@@ -57,6 +90,7 @@ function handle(message: unknown): void {
               properties: { msg: { type: "string" } },
             },
           },
+          ...bigTools(),
         ],
       },
     });

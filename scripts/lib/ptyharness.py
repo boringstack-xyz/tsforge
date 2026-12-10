@@ -236,6 +236,11 @@ def spawn_tsforge(port, extra_env=None, rows=40, cols=120, cwd=None,
     }
     if home is not None:
         env["TSFORGE_HOME"] = home
+    # The REPL warms a LOCAL model server at boot (Session.warmPrompt), and the
+    # stub is local: that extra request would eat the first scripted reply of
+    # every stub that answers in sequence. A script that tests the warm-up
+    # itself can clear this through extra_env.
+    env.setdefault("TSFORGE_NO_WARM_PROMPT", "1")
     env.update(extra_env or {})
     return spawn_pty(["bun", CLI, *args], env=env, rows=rows, cols=cols, cwd=cwd)
 
