@@ -18,6 +18,13 @@ import type { IToolCall } from "../inference";
  *  edit), far below the crash guard. */
 export const IDENTICAL_WRITE_LIMIT = 8;
 
+/** On the second identical failed write the model is told, once, that it is
+ *  repeating itself and what is actually still wrong. */
+export const IDENTICAL_WRITE_RESTEER_AT = 2;
+
+/** How many open gate errors the re-steer quotes. */
+const RESTEER_ERRORS = 3;
+
 export interface IIdenticalStreak {
   readonly fingerprint: string;
   readonly count: number;
@@ -54,6 +61,36 @@ export function nextIdenticalStreak(args: {
   return fingerprint === args.previous.fingerprint
     ? { fingerprint, count: args.previous.count + 1 }
     : { fingerprint, count: 1 };
+}
+
+/** True on exactly the turn the re-steer is due (so it is sent once). */
+export function identicalWriteResteerDue(streak: IIdenticalStreak): boolean {
+  return streak.count === IDENTICAL_WRITE_RESTEER_AT;
+}
+
+/**
+ * What to tell a model that just sent the same write twice and changed
+ * nothing. Recorded live: the tool answered "no change — already applied …
+ * run the gate", the model had no way to run the gate, learned nothing new,
+ * and sent the identical edit again — eight times, then the task was stopped.
+ * The missing piece is what is STILL failing, so that is what this carries.
+ */
+export function identicalWriteResteer(openErrors: readonly string[]): string {
+  const shown = openErrors.slice(0, RESTEER_ERRORS);
+  const more = openErrors.length - shown.length;
+  const still =
+    shown.length === 0
+      ? "The gate has not passed."
+      : `The gate still reports:\n${shown.map((e) => `- ${e}`).join("\n")}${more > 0 ? `\n- …and ${String(more)} more` : ""}`;
+
+  return (
+    "You just sent the same write twice and the file did not change either " +
+    "time: that edit is already in the file, so it is not what is failing. " +
+    "Do NOT send it again.\n\n" +
+    `${still}\n\n` +
+    "Read the file at the line the error names and fix THAT, or fix a " +
+    "different file. A different change is required to make progress."
+  );
 }
 
 export function identicalWriteSpun(streak: IIdenticalStreak): boolean {
