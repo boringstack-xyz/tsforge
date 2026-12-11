@@ -6,6 +6,7 @@ import type {
   TokenChannel,
 } from "./inference.types";
 import { ModelRequestError, StreamInterruptedError } from "./inference.types";
+import { repairArgKeyBleed } from "./arg-key-format";
 import { isArray, isRecord } from "../lib/guards";
 import {
   parseArgsOrNull,
@@ -276,7 +277,11 @@ function assemble(acc: IStreamAcc, degenerated: boolean): IModelResponse {
       continue;
     }
 
-    toolCalls.push({ id: c.id, name: c.name, arguments: parsedArgs ?? {} });
+    toolCalls.push({
+      id: c.id,
+      name: c.name,
+      arguments: repairArgKeyBleed(parsedArgs ?? {}),
+    });
   }
 
   const ttsrFired =
