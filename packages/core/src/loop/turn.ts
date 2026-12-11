@@ -1,4 +1,5 @@
 import { basename, join, relative, isAbsolute } from "node:path";
+import type { IIdenticalStreak } from "./identical-spin";
 import { rm } from "node:fs/promises";
 import type { ITask } from "../spec";
 import type { IChatMessage, IToolCall } from "../inference";
@@ -708,6 +709,9 @@ export interface ILoopCtx {
 export interface ILoopState {
   prevGateErrors: ErrorSet;
   gateNoProgress: number;
+  /** Consecutive turns that sent the same failed write call — see
+   *  identical-spin.ts. Absent until the first tool turn. */
+  identicalWrites?: IIdenticalStreak;
   /** WS-C: set when the model called `ask_user` this turn — carries the question. The
    *  drive loop ENDS the send (surfacing the question) so the human's next send is the
    *  reply. Cleared once consumed. Absent on autonomous runs (ask_user isn't offered). */

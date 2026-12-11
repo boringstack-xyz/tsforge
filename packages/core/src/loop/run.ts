@@ -98,6 +98,12 @@ import {
   hasPendingDiagnosis,
   NO_TOOL_CALL_NUDGE,
 } from "./turn";
+import {
+  IDENTICAL_WRITE_LIMIT,
+  NO_IDENTICAL_STREAK,
+  identicalWriteSpun,
+  nextIdenticalStreak,
+} from "./identical-spin";
 
 /** Report any salvaged malformed tool calls, then stop the task if the stream
  *  degenerated into a repetition loop (returns a terminal stuck result; null to
@@ -609,6 +615,31 @@ async function processToolCallTurn(args: {
     };
   }
 
+  const identical = nextIdenticalStreak({
+    previous: args.state.identicalWrites ?? NO_IDENTICAL_STREAK,
+    calls: args.toolCalls,
+    attemptedWrite: toolCallsAttemptWrite(args.toolCalls),
+    successfulWrite: touchedEditable,
+  });
+
+  args.state.identicalWrites = identical;
+
+  if (identicalWriteSpun(identical)) {
+    return {
+      action: identicalWriteStop({
+        report: args.ctx.report,
+        taskId: args.ctx.task.id,
+        turn: args.turn,
+        turnStart: args.turnStart,
+        taskStart: args.taskStart,
+      }),
+      readonlyStreak: args.readonlyStreak,
+      readonlyRecoveries: args.readonlyRecoveries,
+      historyMetaStreak,
+      forceWriteNext: false,
+    };
+  }
+
   const attemptedWrite =
     toolCallsAttemptWrite(args.toolCalls) &&
     !isHistoryMetaOnlyWriteTurn({
@@ -671,6 +702,51 @@ async function processToolCallTurn(args: {
     readonlyRecoveries: args.readonlyRecoveries,
     historyMetaStreak,
     forceWriteNext: false,
+  };
+}
+
+/** Stop a task whose model keeps sending one failed write call. */
+function identicalWriteStop(args: {
+  report: Reporter;
+  taskId: string;
+  turn: number;
+  turnStart: number;
+  taskStart: number;
+}): IRunResult {
+  const handoff: IHandoff = {
+    block: STUCK_REASON.identicalWriteSpin,
+    rungHistory: [],
+    errors: [],
+    ask: "model kept sending the same write call although it changed nothing",
+    resumable: true,
+    resume: { triedLevers: [] },
+  };
+
+  args.report({
+    kind: "stuck",
+    task: args.taskId,
+    cycles: args.turn,
+    message:
+      `⚠ model sent the same write call ${String(IDENTICAL_WRITE_LIMIT)} turns in a row and ` +
+      "it changed nothing each time — stopped (it would repeat until the turn cap).",
+  });
+  emitTiming(
+    args.report,
+    args.taskId,
+    args.turn,
+    args.turnStart,
+    args.taskStart
+  );
+
+  return {
+    task: args.taskId,
+    redConfirmed: true,
+    status: RUN_STATUS.stuck,
+    cycles: args.turn,
+    reason: STUCK_REASON.identicalWriteSpin,
+    handoff,
+    edits: 0,
+    regressions: 0,
   };
 }
 
