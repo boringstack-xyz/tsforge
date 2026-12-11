@@ -26,6 +26,7 @@
     "eval:spec": "bun packages/core/scripts/eval-spec.ts",
     "eval:benchmark": "bun packages/core/scripts/edit-benchmark.ts",
     "eval:report": "bun packages/core/scripts/sweep-report.ts",
+    "eval:release": "bun packages/core/scripts/eval-release.ts",
     "eval:self-harness": "bun packages/core/scripts/self-harness.ts",
     "eval:self-harness-campaign": "bun packages/core/scripts/self-harness-campaign.ts"
   },

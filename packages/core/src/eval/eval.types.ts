@@ -108,3 +108,66 @@ export interface IVariantSummary {
    *  often. */
   failureClasses: Record<string, number>;
 }
+
+/** One seed's outcome in a release baseline. */
+export interface IBaselineSeed {
+  seed: string;
+  runs: number;
+  passed: number;
+  /** Mean turns over PASSED runs; null when none passed. */
+  avgTurnsToGreen: number | null;
+  /** Mean wall-clock per run, ms. */
+  avgMs: number;
+  /** Mean judge score over scored runs; null when none was scored. */
+  avgQuality: number | null;
+  /** Failed runs by failure class. */
+  failureClasses: Record<string, number>;
+}
+
+/** What one harness version did on the fixed seed set, on one model. */
+export interface IBaseline {
+  /** Harness version (package.json). */
+  version: string;
+  /** Model id the runs were driven with. */
+  model: string;
+  /** ISO date the runs finished. */
+  date: string;
+  temperature: number;
+  /** Runs per seed. */
+  repeats: number;
+  seeds: IBaselineSeed[];
+}
+
+/** How a seed moved between two baselines. */
+export type BaselineVerdict =
+  /** Pass rate fell, and the fall clears the 95% significance bar. */
+  | "regressed"
+  /** Pass rate fell, but within what this many runs produce by chance. */
+  | "lower"
+  | "same"
+  | "higher"
+  /** Pass rate rose, significantly. */
+  | "improved"
+  /** The seed is in only one of the two baselines. */
+  | "new"
+  | "dropped";
+
+export interface IBaselineSeedDelta {
+  seed: string;
+  verdict: BaselineVerdict;
+  before: IBaselineSeed | null;
+  after: IBaselineSeed | null;
+  /** z-statistic of the pass-rate change (0 when not comparable). */
+  z: number;
+}
+
+export interface IBaselineComparison {
+  before: IBaseline;
+  after: IBaseline;
+  seeds: IBaselineSeedDelta[];
+  /** All seeds common to both, pooled. */
+  overall: IBaselineSeedDelta;
+  /** False when the two were not measured the same way (model, temperature):
+   *  the deltas are then shown but must not be read as the harness changing. */
+  comparable: boolean;
+}
