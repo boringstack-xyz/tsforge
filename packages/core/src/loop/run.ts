@@ -1283,7 +1283,16 @@ export async function runTask(
   provider: IProvider,
   opts: IRunOptions = {}
 ): Promise<IRunResult> {
-  const { parse, enableThinking, thinkingTokenBudget } = opts;
+  const { parse, thinkingTokenBudget } = opts;
+  // Whether build turns think: the caller's explicit choice, else the active
+  // model's own setting (models.json `thinking`), else the server's default.
+  // Without the middle step a model entry that says `thinking: false` was
+  // honoured by interactive sessions and ignored here — and a server whose
+  // default is ON then had a reasoning model draft the whole implementation
+  // in its head, over and over, before its first tool call (GLM-5.3-Flash:
+  // 60k characters and 45 code drafts in one turn; 4 of 6 baseline seeds
+  // never passed).
+  const enableThinking = opts.enableThinking ?? provider.thinking;
   const effectiveParse = effectiveParserFor(parse);
   const temperature = opts.temperature ?? DEFAULT_TEMPERATURE;
   const maxTurns = opts.maxTurns ?? LOOP_LIMITS.runawayBackstopTurns;
