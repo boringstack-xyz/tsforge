@@ -10,11 +10,18 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { IToolCall } from "../src/inference";
+import type {
+  IChatMessage,
+  IModelResponse,
+  IProvider,
+  IToolCall,
+} from "../src/inference";
 import { runTask } from "../src/loop";
 import {
   IDENTICAL_WRITE_LIMIT,
   NO_IDENTICAL_STREAK,
+  identicalWriteResteer,
+  identicalWriteResteerDue,
   identicalWriteSpun,
   nextIdenticalStreak,
   turnFingerprint,
@@ -22,7 +29,7 @@ import {
 } from "../src/loop/identical-spin";
 import { STUCK_REASON } from "../src/loop/loop.constants";
 import type { ILoopEvent } from "../src/loop/loop.types";
-import { createStep, editStep, runStep, scripted } from "./stub-provider";
+import { STOP, createStep, editStep, runStep, scripted } from "./stub-provider";
 
 function call(
   name: string,
@@ -54,6 +61,38 @@ function after(
 
   return streak;
 }
+
+describe("the re-steer", () => {
+  test("is due on the second identical failed write only", () => {
+    expect(identicalWriteResteerDue({ fingerprint: "x", count: 1 })).toBe(
+      false
+    );
+    expect(identicalWriteResteerDue({ fingerprint: "x", count: 2 })).toBe(true);
+    expect(identicalWriteResteerDue({ fingerprint: "x", count: 3 })).toBe(
+      false
+    );
+  });
+
+  test("names what is still failing — up to three errors, then a count", () => {
+    const text = identicalWriteResteer([
+      "e1 at a.ts:3",
+      "e2",
+      "e3",
+      "e4",
+      "e5",
+    ]);
+
+    expect(text).toContain("- e1 at a.ts:3");
+    expect(text).toContain("- e3");
+    expect(text).not.toContain("- e4");
+    expect(text).toContain("…and 2 more");
+    expect(text).toContain("already in the file");
+  });
+
+  test("with no recorded error it still says the gate has not passed", () => {
+    expect(identicalWriteResteer([])).toContain("The gate has not passed.");
+  });
+});
 
 describe("the streak", () => {
   test("counts consecutive identical failed writes", () => {
@@ -141,6 +180,54 @@ describe("the headless loop", () => {
         (e) => e.kind === "stuck" && e.message.includes("same write call")
       )
     ).toBe(true);
+  });
+
+  test("on the second identical no-change write the model is told, once, what is still failing", async () => {
+    const seen: string[][] = [];
+    // An edit that is "already applied": old and new text are the same.
+    const noop = editStep("a.ts", "export const a = 1;", "export const a = 1;");
+    const provider: IProvider = {
+      complete(messages: IChatMessage[]): Promise<IModelResponse> {
+        seen.push(
+          messages.filter((m) => m.role === "user").map((m) => m.content)
+        );
+
+        return Promise.resolve(noop);
+      },
+    };
+    const result = await runTask(
+      { id: "1", accept: "test -f never.txt", files: ["**/*"] },
+      dir,
+      provider,
+      { maxTurns: 50 }
+    );
+    const steers = (turn: number): number =>
+      (seen[turn] ?? []).filter((c) => c.includes("Do NOT send it again"))
+        .length;
+
+    // Not before the repeat; from the third request on, exactly one copy.
+    expect(steers(0)).toBe(0);
+    expect(steers(1)).toBe(0);
+    expect(steers(2)).toBe(1);
+    expect(steers(seen.length - 1)).toBe(1);
+    // The real open error, not a generic line.
+    expect((seen[2] ?? []).join("\n")).toMatch(
+      /The gate still reports:\n- \S/u
+    );
+    // It still repeats, so the stop still comes.
+    expect(result.reason).toBe(STUCK_REASON.identicalWriteSpin);
+  });
+
+  test("a model that changes course after being told goes on to finish", async () => {
+    const noop = editStep("a.ts", "export const a = 1;", "export const a = 1;");
+    const result = await runTask(
+      { id: "1", accept: "test -f fixed.txt", files: ["**/*"] },
+      dir,
+      scripted([noop, noop, createStep("fixed.txt", "x"), STOP]),
+      { maxTurns: 30 }
+    );
+
+    expect(result.status).toBe("done");
   });
 
   test("failed edits that DIFFER are not a spin, and neither are repeated reads", async () => {

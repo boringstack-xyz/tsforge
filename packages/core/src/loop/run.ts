@@ -101,6 +101,8 @@ import {
 import {
   IDENTICAL_WRITE_LIMIT,
   NO_IDENTICAL_STREAK,
+  identicalWriteResteer,
+  identicalWriteResteerDue,
   identicalWriteSpun,
   nextIdenticalStreak,
 } from "./identical-spin";
@@ -623,6 +625,21 @@ async function processToolCallTurn(args: {
   });
 
   args.state.identicalWrites = identical;
+
+  if (identicalWriteResteerDue(identical)) {
+    args.ctx.report({
+      kind: "tool",
+      task: args.ctx.task.id,
+      message:
+        "⚠ same write sent twice with no change — telling the model what is still failing",
+    });
+    args.ctx.messages.push({
+      role: "user",
+      content: identicalWriteResteer(
+        args.state.prevGateErrors.map((e) => e.message)
+      ),
+    });
+  }
 
   if (identicalWriteSpun(identical)) {
     return {
