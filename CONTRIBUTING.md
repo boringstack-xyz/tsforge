@@ -2,7 +2,7 @@
 
 Most code here is written by AI agents under a deterministic gate. The conventions exist so `bun run ci:local` is a reliable signal.
 
-**New to the codebase?** This file covers process — setup, the merge bar, how to add a rule. For *where things live*, start with [Where do I change X?](https://tsforge.dev/internals/where-to-change/) and the generated subsystem map in [`packages/core/ARCHITECTURE.md`](packages/core/ARCHITECTURE.md).
+**New to the codebase?** This file covers process — setup, the merge bar, how to add a rule. For _where things live_, start with [Where do I change X?](https://tsforge.dev/internals/where-to-change/) and the generated subsystem map in [`packages/core/ARCHITECTURE.md`](packages/core/ARCHITECTURE.md).
 
 ## Dev setup
 
@@ -29,7 +29,7 @@ bun run ci:local   # must pass before merge (rules + arch + validate)
 2. `bun run typecheck` — strict TypeScript
 3. `bun run lint` — ESLint on `packages/`
 4. `bun run format:check` — Prettier
-5. `bun test packages` — 680+ tests
+5. `bun run test` — the full suite (`bun test packages` with a 20 s per-test deadline)
 6. `bun run e2e:pty` — PTY end-to-end scripts
 
 All of `ci:local` must pass. Do not disable ESLint rules inline, do not use `any`, and do not use `as` or `!` to bypass failures.
@@ -101,14 +101,14 @@ TSFORGE_BROWSER_TESTS=1 bun test packages/core/tests/browser-oracle.test.ts
 
 GitHub Actions runs on every PR and on pushes to `main`. Workflows live under [`.github/workflows/`](.github/workflows/).
 
-| Workflow | Job name | What it runs |
-| -------- | -------- | ------------ |
-| `core-ci.yml` | typecheck + lint + test | `bun run validate`, rules catalog drift, architecture map drift, install.sh sync |
-| `docs-linkcheck.yml` | linkcheck | `apps/docs` `build:ci` + lychee internal links |
-| `security-deps.yml` | dep vuln scan (osv + audit) | osv-scanner + `bun audit --audit-level=high` |
-| `security-secrets.yml` | gitleaks secret scan | Full-history secret scan |
-| `security-sast.yml` | semgrep SAST | OWASP + JS/TS rules on core + docs source |
-| `release.yml` | npm publish + GitHub Release | On tag `v*.*.*` only — not on every merge to `main` |
+| Workflow               | Job name                     | What it runs                                                                     |
+| ---------------------- | ---------------------------- | -------------------------------------------------------------------------------- |
+| `core-ci.yml`          | typecheck + lint + test      | `bun run validate`, rules catalog drift, architecture map drift, install.sh sync |
+| `docs-linkcheck.yml`   | linkcheck                    | `apps/docs` `build:ci` + lychee internal links                                   |
+| `security-deps.yml`    | dep vuln scan (osv + audit)  | osv-scanner + `bun audit --audit-level=high`                                     |
+| `security-secrets.yml` | gitleaks secret scan         | Full-history secret scan                                                         |
+| `security-sast.yml`    | semgrep SAST                 | OWASP + JS/TS rules on core + docs source                                        |
+| `release.yml`          | npm publish + GitHub Release | On tag `v*.*.*` only — not on every merge to `main`                              |
 
 ### Releases
 

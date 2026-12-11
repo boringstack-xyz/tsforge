@@ -10,9 +10,10 @@ root = "packages"
 # configured in the developer machine's real ~/.tsforge. Individual tests that
 # need a specific sandboxed home already save/restore process.env.TSFORGE_HOME
 # around their own value — this just changes what "unset" resolves to.
-# …and raise the per-test deadline from Bun's 5 s: tests that run the real gate
-# (ESLint + tsc) crossed it at random on a loaded machine. See the file.
-preload = [
-  "./packages/core/tests/helpers/isolate-tsforge-home.ts",
-  "./packages/core/tests/helpers/test-timeout.ts",
-]
+# The per-test deadline is NOT set here. Bun's default is 5 s; tests that run the
+# real gate (ESLint + tsc) cross it on a loaded machine. `setDefaultTimeout` in a
+# preload was tried and only takes effect for one file of a multi-file run, and
+# bunfig has no `timeout` key that this Bun honours — both were measured with
+# three 7 s test files. The `test` scripts in package.json pass
+# `--timeout 20000` instead, which does hold for every file; use `bun run test`.
+preload = ["./packages/core/tests/helpers/isolate-tsforge-home.ts"]

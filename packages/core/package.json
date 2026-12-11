@@ -29,7 +29,7 @@
     "access": "public"
   },
   "scripts": {
-    "test": "bun test"
+    "test": "bun test --timeout 20000"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
