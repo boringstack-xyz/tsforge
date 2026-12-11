@@ -5,6 +5,7 @@ import type {
   ITokenUsage,
 } from "./inference.types";
 import { ModelRequestError } from "./inference.types";
+import { repairArgKeyBleed, salvageArgKeyCalls } from "./arg-key-format";
 import { isArray, isRecord } from "../lib/guards";
 import { TOOL_NAME } from "../agent";
 import { projectWriteArgsForWire } from "../loop/context-hygiene";
@@ -214,6 +215,7 @@ export function salvageToolCalls(content: string): IToolCall[] {
     ...salvageXmlCalls(content),
     ...salvageParamsBlockCalls(content),
     ...salvagePipeCalls(content),
+    ...salvageArgKeyCalls(content, KNOWN_TOOLS),
   ]);
 }
 
@@ -490,7 +492,7 @@ function collectToolCalls(
       continue;
     }
 
-    toolCalls.push({ id, name, arguments: parsed ?? {} });
+    toolCalls.push({ id, name, arguments: repairArgKeyBleed(parsed ?? {}) });
   }
 
   return { calls: toolCalls, truncated };
