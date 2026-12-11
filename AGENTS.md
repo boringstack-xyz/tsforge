@@ -7,7 +7,7 @@ Single repository: `packages/core` (harness), `apps/docs` (Starlight site).
 ```bash
 bun run ci:local                              # full CI mirror — run before every push (rules + arch + validate)
 bun run validate                              # typecheck/lint/format/test/e2e (subset of ci:local)
-bun test packages                             # full test suite (680+ tests)
+bun run test                                  # full test suite (bun test packages + the 20 s per-test deadline)
 tsforge                                       # run harness (after install or bun link)
 bun run tsforge                               # run harness from monorepo checkout
 bun run rules:build                           # regenerate RULES.md
