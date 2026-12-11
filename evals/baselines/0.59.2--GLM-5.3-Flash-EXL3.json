@@ -1,0 +1,71 @@
+{
+  "version": "0.59.2",
+  "model": "GLM-5.3-Flash-EXL3",
+  "date": "2026-12-10",
+  "temperature": 0,
+  "repeats": 3,
+  "seeds": [
+    {
+      "seed": "math",
+      "runs": 3,
+      "passed": 0,
+      "avgTurnsToGreen": null,
+      "avgMs": 84007.66666666667,
+      "avgQuality": null,
+      "failureClasses": {
+        "degeneration": 3
+      }
+    },
+    {
+      "seed": "slugify",
+      "runs": 3,
+      "passed": 3,
+      "avgTurnsToGreen": 2,
+      "avgMs": 36453.333333333336,
+      "avgQuality": null,
+      "failureClasses": {}
+    },
+    {
+      "seed": "checkout",
+      "runs": 3,
+      "passed": 0,
+      "avgTurnsToGreen": null,
+      "avgMs": 120898,
+      "avgQuality": null,
+      "failureClasses": {
+        "degeneration": 3
+      }
+    },
+    {
+      "seed": "auth",
+      "runs": 3,
+      "passed": 0,
+      "avgTurnsToGreen": null,
+      "avgMs": 64352.666666666664,
+      "avgQuality": null,
+      "failureClasses": {
+        "degeneration": 3
+      }
+    },
+    {
+      "seed": "query",
+      "runs": 3,
+      "passed": 0,
+      "avgTurnsToGreen": null,
+      "avgMs": 230412.66666666666,
+      "avgQuality": null,
+      "failureClasses": {
+        "degeneration": 3
+      }
+    },
+    {
+      "seed": "fix-regression",
+      "runs": 3,
+      "passed": 3,
+      "avgTurnsToGreen": 1,
+      "avgMs": 11036.333333333334,
+      "avgQuality": null,
+      "failureClasses": {}
+    }
+  ]
+}
