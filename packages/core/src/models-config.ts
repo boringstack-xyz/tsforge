@@ -48,7 +48,8 @@ export interface IModelEntry {
   /** Whether this model thinks on ordinary turns. `true` = reason before
    *  every reply (slower to first token, the reply does not stream until the
    *  thinking ends); `false` = never on ordinary turns. Omitted = the caller's
-   *  default, which for the interactive REPL is off. Either way the session
+   *  default: off in the interactive REPL, the server's own default in a
+   *  headless build (one-shot, eval sweeps). Either way the session
    *  still thinks while repairing gate errors, and while planning unless
    *  `planThinking` is false. */
   thinking?: boolean;
