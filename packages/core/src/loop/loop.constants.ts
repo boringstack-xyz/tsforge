@@ -12,6 +12,8 @@ export const STUCK_REASON = {
   readonlySpin: "readonly-spin",
   /** Consecutive create/edit L3 / history-meta rejects with no successful write. */
   historyMetaSpin: "history-meta-spin",
+  /** The same failed write call, turn after turn (see identical-spin.ts). */
+  identicalWriteSpin: "identical-write-spin",
   handoff: "handoff",
 } as const;
 
