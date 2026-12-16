@@ -523,6 +523,11 @@ function condenseViteBuild(output: string): string | null {
 
 /** Min path-like lines before factoring a shared directory prefix. */
 const MIN_PATH_LIST_LINES = 6;
+/** A listing smaller than this is returned as the command printed it. Factoring
+ *  six paths saves a few hundred characters and costs fidelity: `ls a/x a/y`
+ *  came back as "a/ (2 entries):", which a model read as a listing of the
+ *  directory instead of confirmation of its files, and re-ran forty times. */
+const MIN_PATH_LIST_CHARS = 2000;
 /** Max relative entries listed after factoring, before eliding. */
 const MAX_PATH_LIST = 60;
 
@@ -562,7 +567,10 @@ function condensePathList(output: string): string | null {
     .map((l) => l.trimEnd())
     .filter((l) => l.length > 0);
 
-  if (lines.length < MIN_PATH_LIST_LINES) {
+  if (
+    lines.length < MIN_PATH_LIST_LINES ||
+    output.length < MIN_PATH_LIST_CHARS
+  ) {
     return null;
   }
 
@@ -590,7 +598,9 @@ function condensePathList(output: string): string | null {
       ? `\n  …and ${String(rels.length - MAX_PATH_LIST)} more`
       : "";
 
-  return `${prefix} (${String(lines.length)} entries):\n${shown}${more}`;
+  // Say what was done: these are the command's own paths with the shared
+  // prefix written once — not a listing of that directory.
+  return `${String(lines.length)} paths, each prefixed with ${prefix} (prefix shown once):\n${shown}${more}`;
 }
 
 // ─── L1: repeated-line collapse (dep installs, repeated warnings) ─────────────

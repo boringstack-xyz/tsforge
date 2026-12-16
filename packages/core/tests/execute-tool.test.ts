@@ -609,14 +609,14 @@ test("run factors the shared directory prefix out of a file listing", async () =
 
   try {
     const base = "/agjs/code/ant/evals/runs/x/src";
+    // A LARGE listing (well past the 2,000-character floor): that is where
+    // repeating the prefix on every line costs something.
     const files = [
       `${base}/routes/__root.tsx`,
-      `${base}/routes/index.tsx`,
-      `${base}/index.css`,
-      `${base}/main.tsx`,
-      `${base}/lib/result.ts`,
-      `${base}/lib/collection.ts`,
-      `${base}/lib/object.ts`,
+      ...Array.from(
+        { length: 59 },
+        (_, i) => `${base}/lib/module-${String(i)}.ts`
+      ),
     ];
 
     const r = await executeTool(
@@ -629,13 +629,53 @@ test("run factors the shared directory prefix out of a file listing", async () =
       ctx(dir, [])
     );
 
-    // The long shared prefix appears ONCE as a header, then relative entries…
-    expect(r).toContain("entries):");
+    // The long shared prefix appears ONCE as a header that says what it is…
+    expect(r).toContain("60 paths, each prefixed with");
+    expect(r).toContain("(prefix shown once):");
+    // …and it does not call them "entries", which reads as a directory listing.
+    expect(r).not.toContain("entries");
     expect(r).toContain("routes/__root.tsx");
     // …and the full absolute prefix is NOT repeated on every line.
     expect(r.match(new RegExp(base.replace(/\//g, "\\/"), "g"))?.length).toBe(
       1
     );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("run returns a SMALL path listing exactly as the command printed it", async () => {
+  // Seen live: `ls` on six files in one folder came back as
+  // "<folder>/ (6 entries):" plus bare names. The model read that as a listing
+  // of the folder, not as its six files existing, and re-ran it forty times.
+  const dir = await mkdtemp(join(tmpdir(), "tsforge-exec-"));
+
+  try {
+    const base = "src/Views/Reports/components/Configurator/ConfigJsonEditor";
+    const files = [
+      `${base}/ConfigJsonEditor.tsx`,
+      `${base}/ConfigJsonEditor.hooks.ts`,
+      `${base}/ConfigJsonEditor.hooks.test.ts`,
+      `${base}/ConfigJsonEditor.test.tsx`,
+      `${base}/ConfigJsonEditor.types.ts`,
+      `${base}/index.ts`,
+    ];
+    const r = await executeTool(
+      {
+        name: "run",
+        arguments: {
+          command: `printf "%s\\n" ${files.map((f) => `"${f}"`).join(" ")}`,
+        },
+      },
+      ctx(dir, [])
+    );
+
+    for (const file of files) {
+      expect(r).toContain(file);
+    }
+
+    expect(r).not.toContain("entries");
+    expect(r).not.toContain("prefix shown once");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -657,7 +697,7 @@ test("run leaves NON-path output untouched (no false-positive condensing)", asyn
     );
 
     expect(r).toContain("all green");
-    expect(r).not.toContain("entries):");
+    expect(r).not.toContain("prefix shown once");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
