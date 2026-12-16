@@ -143,6 +143,7 @@ const READ_ONLY_COMMANDS = new Set([
   "wc",
   "rg",
   "grep",
+  "sed",
   "find",
   "tree",
   "stat",
@@ -174,12 +175,13 @@ function stripSafeStderrRedirects(command: string): string {
 
 /**
  * Shell metacharacters that make a command non-inspectable for plan mode.
- * Allows `&&` / `;` chains of read-only segments; still rejects pipes, stdout
- * redirects, background `&`, and command substitution. Call after
- * {@link stripSafeStderrRedirects}.
+ * Allows `&&` / `;` chains and `|` pipelines (each part is checked on its own
+ * by the caller); still rejects stdout redirects, background `&`, and command
+ * substitution. Call after {@link stripSafeStderrRedirects}.
  */
 function hasDisallowedShellMeta(command: string): boolean {
-  if (/[>|`]|\$\(/.test(command)) {
+  // `<(…)` runs a command too (`cat <(rm x)`), like `$(…)` and backticks.
+  if (/[>`]|\$\(|<\(/.test(command)) {
     return true;
   }
 
@@ -351,8 +353,34 @@ function tscIsReadOnly(rest: string[]): boolean {
 }
 
 /**
+ * `sed` only as a line printer: `sed -n '10,40p' file`. Anything else in a sed
+ * script can write (`w file`, `-i`), so the script must be exactly one
+ * `N[,M]p` range and `-n` the only flag.
+ */
+function sedIsReadOnly(rest: string[]): boolean {
+  const [flag, script, ...files] = rest;
+
+  return (
+    flag === "-n" &&
+    script !== undefined &&
+    /^(['"]?)\d+(?:,\d+)?p\1$/u.test(script) &&
+    !files.some((f) => f.startsWith("-"))
+  );
+}
+
+/**
+ * A pipeline is read-only when every stage is: `cat x | head -100`,
+ * `rg foo src | wc -l`. A stage that is not on the allowlist (`tee`, `xargs`,
+ * `sh`) fails the whole command, so a pipe cannot reach anything a plain
+ * command could not.
+ */
+function isReadOnlyPipeline(segment: string): boolean {
+  return segment.split("|").every((stage) => isReadOnlySegment(stage));
+}
+
+/**
  * Deterministically read-only: allowlisted inspection commands with no
- * redirects/pipes/backgrounding. `&&` chains are OK when EVERY segment is
+ * stdout redirects/backgrounding. `&&` chains are OK when EVERY segment is
  * independently read-only (`pwd && ls`, `node --version && bun --version`) —
  * a trailing `rm` still fails. Used by plan mode so greenfield can probe the
  * environment without a path to mutating the workspace.
@@ -364,13 +392,13 @@ export function isReadOnlyCommand(command: string): boolean {
     return false;
   }
 
-  // `&&` and `;` both sequence read-only probes (dogfood: `node --version; bun --version`).
+  // `&&`, `||` and `;` all sequence read-only probes (dogfood: `node --version; bun --version`).
   const segments = cleaned
-    .split(/\s*(?:&&|;)\s*/u)
+    .split(/\s*(?:&&|\|\||;)\s*/u)
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
 
-  return segments.length > 0 && segments.every(isReadOnlySegment);
+  return segments.length > 0 && segments.every(isReadOnlyPipeline);
 }
 
 /** One `&&`-free segment: allowlisted head, or a runtime `--version`/`-v` probe. */
@@ -401,6 +429,15 @@ function isReadOnlySegment(segment: string): boolean {
 
   if (head === "tsc") {
     return tscIsReadOnly(rest);
+  }
+
+  if (head === "sed") {
+    return sedIsReadOnly(rest);
+  }
+
+  if (head === "rg") {
+    // `--pre <cmd>` runs a command on every file searched.
+    return !rest.some((a) => a === "--pre" || a.startsWith("--pre="));
   }
 
   return true;
@@ -638,9 +675,10 @@ export async function runShell(
     return reject(
       ctx,
       "run",
-      "plan mode: only read-only commands are allowed (ls, cat, rg, pwd, echo, " +
-        "node/bun/npm --version, git status/log/diff, tsc --noEmit — no pipes/" +
-        "stdout redirects; `&&`/`;` OK if every segment is read-only; " +
+      "plan mode: only read-only commands are allowed (ls, cat, head, tail, " +
+        "rg, grep, wc, find, sed -n 'N,Mp', pwd, echo, node/bun/npm --version, " +
+        "git status/log/diff, tsc --noEmit — no stdout redirects; `|`, `&&` " +
+        "and `;` are OK if every part is read-only; " +
         `\`2>/dev/null\` OK). Blocked: ${r.command}`
     );
   }
