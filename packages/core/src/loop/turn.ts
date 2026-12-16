@@ -1,5 +1,11 @@
 import { basename, join, relative, isAbsolute } from "node:path";
 import type { IIdenticalStreak } from "./identical-spin";
+import {
+  recordCall,
+  repeatNotice,
+  type IRepeatEntry,
+  type RepeatLog,
+} from "./repeat-call";
 import { rm } from "node:fs/promises";
 import type { ITask } from "../spec";
 import type { IChatMessage, IToolCall } from "../inference";
@@ -712,6 +718,9 @@ export interface ILoopState {
   /** Consecutive turns that sent the same failed write call — see
    *  identical-spin.ts. Absent until the first tool turn. */
   identicalWrites?: IIdenticalStreak;
+  /** Each distinct call's last result and how often it repeated — see
+   *  repeat-call.ts. Absent until the first tool call. */
+  repeatLog?: RepeatLog;
   /** WS-C: set when the model called `ask_user` this turn — carries the question. The
    *  drive loop ENDS the send (surfacing the question) so the human's next send is the
    *  reply. Cleared once consumed. Absent on autonomous runs (ask_user isn't offered). */
@@ -965,6 +974,13 @@ function interceptAskUser(
   });
 }
 
+/** The task's repeat log, created on first use. */
+function repeatLogOf(state: ILoopState): RepeatLog {
+  state.repeatLog ??= new Map<string, IRepeatEntry>();
+
+  return state.repeatLog;
+}
+
 /**
  * Run ONE non-spawn tool call: execute it, apply the write-guard + mutation
  * accounting, and push its tool reply. Returns whether it touched an editable
@@ -1070,7 +1086,10 @@ async function runOneToolCall(
     recordTouched(ctx, mutated);
   }
 
-  const toolContent = `${result}${feedback}`;
+  // Same call, same result, again: say so (see repeat-call.ts). Counted on the
+  // tool's own result, before any write-guard feedback is appended.
+  const repeats = recordCall(repeatLogOf(state), call, result);
+  const toolContent = `${result}${feedback}${repeatNotice(repeats)}`;
 
   ctx.messages.push({
     role: "tool",
