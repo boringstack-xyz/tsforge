@@ -48,7 +48,7 @@
     "@stylistic/eslint-plugin": "^6.1.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@typescript-eslint/parser": "8.75.0",
     "@typescript-eslint/utils": "8.75.0",
