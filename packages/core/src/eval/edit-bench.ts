@@ -247,6 +247,8 @@ export interface IEditBenchResult {
   readonly turns: number;
   /** Edit calls the harness rejected (not found, stale hash, parse error…). */
   readonly rejected: number;
+  /** Why each was rejected — the tool's reject tag, e.g. `edit_lines:stale-anchor`. */
+  readonly rejections: readonly string[];
   /** Replacements `edit` applied, and `edit_lines` calls attempted. */
   readonly editCalls: number;
   readonly editLinesCalls: number;
@@ -292,6 +294,43 @@ const BENCH_CONFIG = JSON.stringify({
   rules: Object.fromEntries(META_RULES.map((rule) => [rule.id, "off"])),
 });
 
+const REJECT_PREFIX = "tool_rejected:";
+
+/** `edit_lines:stale-anchor` out of `tool_rejected:edit_lines:stale-anchor (…)`. */
+export function rejectionTag(message: string): string {
+  const tag = message.startsWith(REJECT_PREFIX)
+    ? message.slice(REJECT_PREFIX.length)
+    : message;
+  const end = tag.indexOf(" ");
+
+  return end === -1 ? tag : tag.slice(0, end);
+}
+
+/** Plain code-point order: the same on every machine, unlike localeCompare. */
+function codePointOrder(a: string, b: string): number {
+  if (a === b) {
+    return 0;
+  }
+
+  return a < b ? -1 : 1;
+}
+
+/** How often each rejection reason occurred, most frequent first; ties in
+ *  code-point order. */
+export function tallyRejections(
+  results: readonly IEditBenchResult[]
+): [string, number][] {
+  const counts = new Map<string, number>();
+
+  for (const tag of results.flatMap((r) => r.rejections)) {
+    counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+
+  return [...counts].sort((a, b) =>
+    a[1] === b[1] ? codePointOrder(a[0], b[0]) : b[1] - a[1]
+  );
+}
+
 /** Turns one task may take: a correct edit needs two (read, edit). */
 export const EDIT_BENCH_MAX_TURNS = 6;
 
@@ -313,7 +352,7 @@ export async function runEditTask(args: {
   const root = await mkdtemp(join(tmpdir(), "tsforge-edit-bench-"));
   const work = join(root, "work");
   const target = join(work, file);
-  let rejected = 0;
+  const rejections: string[] = [];
   let editCalls = 0;
   let editLinesCalls = 0;
 
@@ -345,7 +384,7 @@ export async function runEditTask(args: {
         gate: fixedGate(target, original),
         onEvent: (event) => {
           if (event.message.startsWith("tool_rejected:edit")) {
-            rejected += 1;
+            rejections.push(rejectionTag(event.message));
           } else if (
             event.kind === "tool" &&
             event.message.startsWith("edit_lines ")
@@ -368,7 +407,8 @@ export async function runEditTask(args: {
       mode,
       passed: sameContent(after, original),
       turns: result.cycles,
-      rejected,
+      rejected: rejections.length,
+      rejections,
       editCalls,
       editLinesCalls,
     };

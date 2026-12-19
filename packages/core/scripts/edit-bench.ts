@@ -13,6 +13,7 @@ import {
   renderSummary,
   runEditTask,
   summarize,
+  tallyRejections,
   type IEditBenchResult,
 } from "../src/eval/edit-bench";
 import { OpenAICompatibleProvider, type EditTools } from "../src/inference";
@@ -59,9 +60,22 @@ for (const mode of modes()) {
     results.push(result);
     console.log(
       `${result.passed ? "PASS" : "FAIL"} ${mode.padEnd(7)} ${task.file}:${String(task.mutation.line)} ` +
-        `(${task.mutation.kind}) turns=${String(result.turns)} rejected=${String(result.rejected)}`
+        `(${task.mutation.kind}) turns=${String(result.turns)} rejected=${String(result.rejected)}` +
+        (result.rejections.length > 0
+          ? ` [${result.rejections.join(", ")}]`
+          : "")
     );
   }
 }
 
 console.log(`\n${renderSummary(summarize(results))}`);
+
+for (const mode of modes()) {
+  const tally = tallyRejections(results.filter((r) => r.mode === mode));
+
+  if (tally.length > 0) {
+    console.log(
+      `\nrejections (${mode}): ${tally.map(([tag, n]) => `${tag} ×${String(n)}`).join(", ")}`
+    );
+  }
+}

@@ -7,11 +7,13 @@ import {
   mutate,
   normalizeForCompare,
   planTasks,
+  rejectionTag,
   renderSummary,
   runEditTask,
   sameContent,
   seededRandom,
   summarize,
+  tallyRejections,
   taskPrompt,
 } from "../src/eval/edit-bench";
 import type { IModelResponse, IProvider } from "../src/inference";
@@ -194,6 +196,7 @@ describe("runEditTask", () => {
 
     expect(result.passed).toBe(false);
     expect(result.rejected).toBeGreaterThanOrEqual(1);
+    expect(result.rejections[0]).toBe("edit:not-found");
   });
 });
 
@@ -205,6 +208,7 @@ test("summarize folds results per mode", () => {
     passed,
     turns,
     rejected: passed ? 0 : 2,
+    rejections: passed ? [] : ["edit:not-found", "edit:not-found"],
     editCalls: 1,
     editLinesCalls: 0,
   });
@@ -269,4 +273,57 @@ test("renderSummary prints one row per mode", () => {
       "| replace | 6/8 | 75.0% | 2.50 | 3 |",
     ].join("\n")
   );
+});
+
+test("tallyRejections counts reasons across results, most frequent first", () => {
+  const base = {
+    file: "a.ts",
+    kind: "comparison" as const,
+    mode: "lines" as const,
+    passed: false,
+    turns: 6,
+    editCalls: 0,
+    editLinesCalls: 2,
+  };
+
+  expect(
+    tallyRejections([
+      {
+        ...base,
+        rejected: 2,
+        rejections: ["edit_lines:parse-error", "edit_lines:stale-anchor"],
+      },
+      { ...base, rejected: 1, rejections: ["edit_lines:stale-anchor"] },
+    ])
+  ).toEqual([
+    ["edit_lines:stale-anchor", 2],
+    ["edit_lines:parse-error", 1],
+  ]);
+});
+
+test("rejectionTag takes the tag and leaves a message without the prefix alone", () => {
+  expect(
+    rejectionTag("tool_rejected:edit_lines:stale-anchor (the file changed)")
+  ).toBe("edit_lines:stale-anchor");
+  expect(rejectionTag("something else entirely")).toBe("something");
+});
+
+test("ties in the tally come out in code-point order", () => {
+  const one = (tag: string) => ({
+    file: "a.ts",
+    kind: "comparison" as const,
+    mode: "both" as const,
+    passed: false,
+    turns: 6,
+    rejected: 1,
+    rejections: [tag],
+    editCalls: 0,
+    editLinesCalls: 0,
+  });
+
+  expect(
+    tallyRejections([one("edit_lines:no-anchor"), one("edit:not-found")]).map(
+      ([tag]) => tag
+    )
+  ).toEqual(["edit:not-found", "edit_lines:no-anchor"]);
 });
