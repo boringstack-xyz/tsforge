@@ -108,6 +108,10 @@ export interface ICompleteOptions {
   signal?: AbortSignal;
   /** TTSR watcher for stream-interrupting rules (wired by the loop, not the provider). */
   ttsrManager?: ITtsrWatcher;
+  /** Tokens left in the context window for this reply (see output-budget.ts).
+   *  The token cap is lowered to it, so a prompt that fits is not refused for
+   *  the size of a reply it was never going to write. Omitted = unknown. */
+  outputRoom?: number;
   /**
    * Constrain the reply to JSON — `json_object` for "valid JSON", or
    * `json_schema` to pin the SHAPE as well. Runtimes that support it (vLLM,
@@ -160,6 +164,9 @@ export interface ITtsrWatcher {
  *  streamed so a long tool-call generation isn't silent dead air). */
 export type TokenChannel = "reasoning" | "content" | "tool";
 
+/** Which in-place edit tool a model is offered — see `loop/edit-tools.ts`. */
+export type EditTools = "both" | "replace" | "lines";
+
 /** The model seam. Implementations talk to a local server (vLLM/Ollama/...). */
 export interface IProvider {
   complete(
@@ -173,6 +180,9 @@ export interface IProvider {
   /** The active model's `thinking` setting (models.json): think on ordinary
    *  turns or not. Wins over the session's own default. Absent = no opinion. */
   readonly thinking?: boolean;
+  /** The active model's `editTools` setting (models.json). Read per turn, so a
+   *  /model switch takes effect at once. Absent = both. */
+  readonly editTools?: EditTools;
 }
 
 export interface IOpenAICompatibleConfig {
@@ -223,6 +233,8 @@ export interface IOpenAICompatibleConfig {
   planThinking?: boolean;
   /** Think on ordinary turns — see `IModelEntry.thinking`. */
   thinking?: boolean;
+  /** Which edit tool to offer — see `IModelEntry.editTools`. Omitted = both. */
+  editTools?: EditTools;
   /**
    * OPTIONAL override for guided-decoding (structured tool-call) support. Normally
    * unset: whether `tool_choice` is sent is declared by the resolved reasoning
@@ -237,6 +249,8 @@ export interface IOpenAICompatibleConfig {
   /** Arbitrary request headers (e.g. Azure `api-key`, Anthropic `x-api-key`).
    *  `${VAR}` in values is interpolated from the environment. */
   extraHeaders?: Record<string, string>;
+  /** Other base URLs serving the SAME model — see `IModelEntry.fallbackBaseUrls`. */
+  fallbackBaseUrls?: string[];
   /** Injectable for tests; defaults to global fetch. */
   fetch?: typeof fetch;
 }
@@ -273,6 +287,35 @@ export class StreamInterruptedError extends Error {
     this.name = "StreamInterruptedError";
     this.partial = partial;
   }
+}
+
+/** Nothing in `partial` that a retry would lose: no answer text, no tool call.
+ *  Reasoning alone is disposable — it is never executed and never kept. */
+export function isDisposablePartial(partial: IModelResponse): boolean {
+  return partial.content.trim().length === 0 && partial.toolCalls.length === 0;
+}
+
+const TIMEOUT_ERROR_NAMES: ReadonlySet<string> = new Set([
+  "TimeoutError",
+  "HeadersTimeoutError",
+  "BodyTimeoutError",
+  "AbortError",
+]);
+
+/** A stream that died mid-read for a reason other than a timeout or an abort,
+ *  before producing anything a retry would lose. */
+export function isRetryableStreamDrop(err: unknown): boolean {
+  if (!(err instanceof StreamInterruptedError)) {
+    return false;
+  }
+
+  const { cause } = err;
+
+  if (cause instanceof Error && TIMEOUT_ERROR_NAMES.has(cause.name)) {
+    return false;
+  }
+
+  return isDisposablePartial(err.partial);
 }
 
 export class ModelRequestError extends Error {

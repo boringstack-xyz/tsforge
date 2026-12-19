@@ -8,11 +8,14 @@
 import { join } from "node:path";
 import {
   computeFileHash,
+  formatHashHeader,
+  formatNumberedLine,
   parseHashHeader,
   normalizeHash,
   HL_HEADER_SIGIL,
 } from "./hashline-format";
 import { writeFileAtomic } from "../lib/fs";
+import { stripEchoedLineNumbers } from "./edit";
 
 /**
  * One full-file version observed at a point in time.
@@ -251,7 +254,53 @@ function parseOperations(
     ops.push(currentOp);
   }
 
-  return ops;
+  return ops.map(unnumberPayload);
+}
+
+/**
+ * A replace payload the model numbered the way `read` prints lines
+ * (`+5:const a`, `+6:return a`) loses the numbers. Only when they count up by
+ * one FROM THE OP'S OWN START LINE: that is a model echoing what it read, not
+ * content that happens to begin with a number. Inserts are new text and are
+ * never touched.
+ */
+function unnumberPayload(op: IEditOp): IEditOp {
+  if (op.kind !== "replace" || op.lines.length === 0) {
+    return op;
+  }
+
+  const first = /^\s*(\d+)[:|]/.exec(op.lines[0] ?? "");
+
+  if (first === null || Number(first[1]) !== op.startLine) {
+    return op;
+  }
+
+  const bare = stripEchoedLineNumbers(op.lines.join("\n"));
+
+  return bare === null ? op : { ...op, lines: bare.split("\n") };
+}
+
+/**
+ * The payload a model wrote on the op's OWN line — `replace 5..5: +new text` —
+ * instead of on the next one. Dropping it turned the op into "replace with
+ * nothing": the line was deleted and the syntax guard reverted the edit. Only
+ * text after the header's colon counts; one separating space and one `+` are
+ * removed, the rest (indentation included) is the line.
+ */
+function inlinePayload(line: string, header: string): string[] {
+  if (!header.endsWith(":")) {
+    return [];
+  }
+
+  const rest = line.slice(header.length);
+
+  if (rest.trim().length === 0) {
+    return [];
+  }
+
+  const text = rest.startsWith(" ") ? rest.slice(1) : rest;
+
+  return [text.startsWith(HL_PAYLOAD_PREFIX) ? text.slice(1) : text];
 }
 
 /**
@@ -269,7 +318,7 @@ function parseOpHeader(line: string, lineNum: number): IEditOp | null {
       kind: "replace",
       startLine,
       endLine,
-      lines: [],
+      lines: inlinePayload(line, match[0]),
       lineNum,
     };
   }
@@ -302,7 +351,7 @@ function parseOpHeader(line: string, lineNum: number): IEditOp | null {
       kind: "insert",
       insertPos,
       insertAnchor,
-      lines: [],
+      lines: inlinePayload(line, match[0]),
       lineNum,
     };
   }
@@ -503,6 +552,59 @@ export async function applyHashlineEdit(
       `Edit needs a hashline anchor (¶${file}#HASH). Read the file first to get its current hash.`,
     ],
   };
+}
+
+/** Lines of context shown either side of each anchor in a stale-hash reply. */
+const STALE_VIEW_CONTEXT = 3;
+
+/** Most rows a stale-hash reply shows in all. */
+const STALE_VIEW_MAX_ROWS = 60;
+
+/** The line an op is addressed to, and the last one it covers. */
+function opSpan(op: IEditOp): { first: number; last: number } {
+  const first = op.startLine ?? op.insertAnchor ?? 1;
+
+  return { first, last: op.endLine ?? first };
+}
+
+/**
+ * The CURRENT rows around each op's anchor, numbered, under the live hash
+ * header — what a rejected stale edit sends back in place of "re-read the
+ * file". The model sees what those lines are now and can resend the edit with
+ * the right numbers and hash in its next call, instead of spending a turn on a
+ * read of the whole file. Rows far apart are separated by `⋮`.
+ */
+export function staleAnchorView(
+  file: string,
+  content: string,
+  ops: readonly IEditOp[]
+): string {
+  const lines = content.split(/\r?\n/);
+  const shown = new Set<number>();
+
+  for (const op of ops) {
+    const { first, last } = opSpan(op);
+    const from = Math.max(1, first - STALE_VIEW_CONTEXT);
+    const to = Math.min(lines.length, last + STALE_VIEW_CONTEXT);
+
+    for (let n = from; n <= to && shown.size < STALE_VIEW_MAX_ROWS; n += 1) {
+      shown.add(n);
+    }
+  }
+
+  const rows: string[] = [];
+  let previous = 0;
+
+  for (const n of [...shown].sort((a, b) => a - b)) {
+    if (previous !== 0 && n !== previous + 1) {
+      rows.push("⋮");
+    }
+
+    rows.push(formatNumberedLine(n, lines[n - 1] ?? ""));
+    previous = n;
+  }
+
+  return [formatHashHeader(file, computeFileHash(content)), ...rows].join("\n");
 }
 
 /**

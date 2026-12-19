@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
 import { StreamingMarkdown, renderMarkdown } from "../src/render";
+import { highlightCode } from "../src/render/markdown";
 
 test("prose flushes per completed line; the partial tail is held", () => {
   const s = new StreamingMarkdown();
@@ -18,12 +19,56 @@ test("first push opens with a blank separator once per turn", () => {
   expect(s.push("c\n", false)).toBe("\nc\n");
 });
 
-test("a fenced code block is held until it closes, then emitted whole", () => {
+test("a fenced code block streams line by line; the fence markers print nothing", () => {
   const s = new StreamingMarkdown();
 
   expect(s.push("```ts\nconst x", false)).toBe("\n");
-  expect(s.push(" = 1;\n", false)).toBe("");
-  expect(s.push("```\n", false)).toBe("const x = 1;\n");
+  // Each code line appears as soon as it is complete — a long block used to
+  // stay invisible until its closing fence arrived.
+  expect(s.push(" = 1;\n", false)).toBe("const x = 1;\n");
+  expect(s.push("const y = 2;\n", false)).toBe("const y = 2;\n");
+  expect(s.push("```\n", false)).toBe("");
+  expect(s.push("after\n", false)).toBe("after\n");
+});
+
+test("a streamed code line is highlighted exactly as the highlighter renders it", () => {
+  const s = new StreamingMarkdown();
+
+  s.push("```ts\n", true);
+
+  expect(s.push("const x = 1;\n", true)).toBe(
+    `${highlightCode("const x = 1;", "ts", true)}\n`
+  );
+});
+
+test("a prose line containing a pipe is prose, not a table", () => {
+  const s = new StreamingMarkdown();
+
+  s.push("intro\n", false);
+  // Held for one line: it could be a table header.
+  expect(s.push("run `a | b` to pipe\n", false)).toBe("");
+  // The next line is not a separator row, so both come out as prose.
+  expect(s.push("then continue\n", false)).toBe(
+    "run `a | b` to pipe\nthen continue\n"
+  );
+});
+
+test("a lone pipe line at the end of an answer is flushed as prose", () => {
+  const s = new StreamingMarkdown();
+
+  s.push("use a | b\n", false);
+
+  expect(s.flush(false)).toBe("use a | b\n");
+});
+
+test("two pipe lines in a row are both prose when neither is a separator", () => {
+  const s = new StreamingMarkdown();
+
+  s.push("x\n", false);
+  s.push("a | b\n", false);
+
+  expect(s.push("c | d\n", false)).toBe("a | b\n");
+  expect(s.push("end\n", false)).toBe("c | d\nend\n");
 });
 
 test("a GFM table is held and rendered as the same box table as the full render", () => {
@@ -65,12 +110,11 @@ test("sawContent latches on push and clears on reset", () => {
 test("abort mid-line: flush emits the partial line and an unclosed fence raw", () => {
   const s = new StreamingMarkdown();
 
-  s.push("```\ncode line\npart", false);
+  // The complete code line is printed by the push; the cut-off one by flush.
+  const pushed = s.push("```\ncode line\npart", false);
 
-  const out = s.flush(false);
-
-  expect(out).toContain("code line");
-  expect(out).toContain("part");
+  expect(pushed).toContain("code line");
+  expect(s.flush(false)).toBe("part\n");
 });
 
 test("color:false passes prose through unstyled", () => {

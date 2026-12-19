@@ -6,6 +6,8 @@ import type {
   ITokenUsage,
   IToolCall,
 } from "../inference";
+import { selectEditTools } from "./edit-tools";
+import { outputRoom } from "../inference/output-budget";
 import { assistantMessage } from "./assistant-message";
 import { usageEvent } from "./model-call";
 import {
@@ -65,6 +67,7 @@ import {
   initTtsrManager,
   loadProjectTtsrRules,
   applyTtsrInterrupt,
+  injectTtsrReminders,
 } from "./ttsr-init";
 import { resolveImageCapabilityFlags } from "./tools/image-tools";
 import { resolveGithubCapability } from "./tools/github-ops";
@@ -339,8 +342,10 @@ function completionOptionsFor(args: {
   report: Reporter;
   taskId: string;
   toolChoice?: "auto" | "required";
+  outputRoom?: number | undefined;
 }): Parameters<IProvider["complete"]>[1] {
   return {
+    ...(args.outputRoom === undefined ? {} : { outputRoom: args.outputRoom }),
     tools: args.tools,
     temperature: args.temperature,
     toolChoice: args.toolChoice ?? "auto",
@@ -1171,6 +1176,12 @@ async function runMainLoop(args: {
     });
 
     args.ttsrManager?.resetBuffer();
+    injectTtsrReminders(
+      args.ttsrManager,
+      args.messages,
+      args.report,
+      args.taskId
+    );
 
     // R1 Phase A: when pendingDiagnosisSteer is set, advertise NO tools (empty array)
     // so the model can only produce text (the diagnosis), not tool calls.
@@ -1214,6 +1225,11 @@ async function runMainLoop(args: {
         report: args.report,
         taskId: args.taskId,
         toolChoice,
+        outputRoom: outputRoom({
+          contextWindow: args.contextWindow,
+          lastUsage,
+          messages: args.messages,
+        }),
       })
     );
 
@@ -1542,7 +1558,10 @@ export async function runTask(
     twenty,
     browser: browserOn,
   };
-  const tools = toolsFor(hasExistingCode, caps);
+  const tools = selectEditTools(
+    toolsFor(hasExistingCode, caps),
+    provider.editTools
+  );
   const system = messages[0];
 
   const webOn = flags.webTools();

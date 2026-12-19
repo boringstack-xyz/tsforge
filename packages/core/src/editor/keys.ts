@@ -296,11 +296,86 @@ function parseOneKey(chunk: string, idx: number): IParseResult | null {
   return tryParsePrintable(chunk, idx);
 }
 
+const CSI_PARAM_MIN = 0x30;
+const CSI_PARAM_MAX = 0x3f;
+const CSI_INTERMEDIATE_MIN = 0x20;
+const CSI_INTERMEDIATE_MAX = 0x2f;
+const FINAL_MIN = 0x40;
+const FINAL_MAX = 0x7e;
+
+function isFinalByte(code: number): boolean {
+  return code >= FINAL_MIN && code <= FINAL_MAX;
+}
+
+/** Length of a complete CSI (`ESC [ params intermediates final`) or SS3
+ *  (`ESC O key`) sequence at `idx`, or 0 when there is none — including when
+ *  it is cut short, which leaves a lone `ESC [` to mean Alt+[. */
+function sequenceLength(chunk: string, idx: number): number {
+  if (chunk.charCodeAt(idx) !== 0x1b) {
+    return 0;
+  }
+
+  const kind = chunk[idx + 1];
+
+  if (kind === "O") {
+    return isFinalByte(chunk.charCodeAt(idx + 2)) ? 3 : 0;
+  }
+
+  if (kind !== "[") {
+    return 0;
+  }
+
+  let i = idx + 2;
+
+  while (
+    chunk.charCodeAt(i) >= CSI_PARAM_MIN &&
+    chunk.charCodeAt(i) <= CSI_PARAM_MAX
+  ) {
+    i += 1;
+  }
+
+  while (
+    chunk.charCodeAt(i) >= CSI_INTERMEDIATE_MIN &&
+    chunk.charCodeAt(i) <= CSI_INTERMEDIATE_MAX
+  ) {
+    i += 1;
+  }
+
+  return isFinalByte(chunk.charCodeAt(i)) ? i + 1 - idx : 0;
+}
+
+/**
+ * Length of a well-formed escape sequence at `idx` that no binding recognises
+ * (an unmapped function key, a focus report, a modified key this editor has no
+ * use for), or 0. Such a sequence used to fall through to the Alt+key rule and
+ * be typed: F5 put `15~` in the prompt. A key nobody handles does nothing.
+ */
+function unknownSequenceLength(chunk: string, idx: number): number {
+  const length = sequenceLength(chunk, idx);
+
+  if (length === 0) {
+    return 0;
+  }
+
+  const parsed = parseOneKey(chunk, idx);
+
+  // Recognised keys consume the whole sequence. The Alt+key fallback consumes
+  // two bytes (`ESC [`) and leaves the rest to be typed — that is the tell.
+  return parsed !== null && parsed.len >= length ? 0 : length;
+}
+
 export function decodeKeys(chunk: string): IKeyEvent[] {
   const events: IKeyEvent[] = [];
   let idx = 0;
 
   while (idx < chunk.length) {
+    const unknown = unknownSequenceLength(chunk, idx);
+
+    if (unknown > 0) {
+      idx += unknown;
+      continue;
+    }
+
     const result = parseOneKey(chunk, idx);
 
     if (result !== null) {

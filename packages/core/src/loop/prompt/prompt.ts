@@ -305,12 +305,38 @@ export function buildChatSystem(conventions: IConventions): string {
 /** Default-conventions interactive prompt (back-compat constant). */
 export const CHAT_SYSTEM = buildChatSystem(DEFAULT_CONVENTIONS);
 
+/** The sections every compaction brief has, in order. Fixed headings so a
+ *  later compaction can update the brief section by section instead of
+ *  re-deriving it from prose. */
+const COMPACT_SECTIONS = [
+  "## Goal — what the user is trying to get done, in their terms.",
+  "## Constraints — rules and preferences the user stated; things not to do.",
+  "## Progress — Done / In progress / Blocked, one terse bullet each.",
+  "## Key decisions — what was decided and why, in one line each.",
+  "## Next steps — what to do next, in order.",
+  "## Critical context — facts about the codebase that were costly to learn (names, paths, commands, error messages).",
+].join("\n");
+
+const COMPACT_RULES = [
+  "If the user asked a question that has not been answered yet, repeat it word for word under Next steps.",
+  "Drop small talk, redundant tool output and anything superseded. Do not list files read or changed: that list is appended for you.",
+  "Terse bullets. Write only what the text you were given supports. Leave a section's body as `-` when there is nothing for it.",
+].join("\n");
+
 /** Prompt for `/compact`: condense a long conversation, keeping what matters for
  *  continuing the work — not a chatty recap. */
 export const COMPACT_SYSTEM = [
-  "You are compacting a coding session to save context. Summarize the conversation below into a concise brief that lets the assistant CONTINUE seamlessly.",
-  "Preserve: the user's goals/requests, decisions made, files created or changed (with their purpose), key facts learned about the codebase, and any OPEN threads or next steps.",
-  "Drop: small talk, redundant tool output, and anything already superseded. Use terse bullet points. Do not invent anything not in the transcript.",
+  "You are compacting a coding session to save context. Write a brief that lets the assistant CONTINUE the work seamlessly, using exactly these sections:",
+  COMPACT_SECTIONS,
+  COMPACT_RULES,
+].join("\n");
+
+/** Prompt for a compaction that already has a brief: update it, do not redo it. */
+export const COMPACT_UPDATE_SYSTEM = [
+  "You are compacting a coding session to save context. <previous-summary> is the brief written at the last compaction; <new-conversation> is what happened since.",
+  "Write the UPDATED brief: keep everything in the previous summary that still holds, move finished work to Done, and add what the new conversation changed. Use exactly these sections:",
+  COMPACT_SECTIONS,
+  COMPACT_RULES,
 ].join("\n");
 
 /** Build stack-aware guidance from an IStackProfile. Includes the stack name

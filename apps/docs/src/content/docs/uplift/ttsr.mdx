@@ -47,6 +47,7 @@ Add your own stream rules in `.tsforge/rules.json` at the project root. They loa
 | `repeatMode` | no | `once` (default) or `cooldown` |
 | `repeatGap` | no | Turns between refires when `cooldown` |
 | `fileGlobs` | no | Restrict to matching files; omit to apply everywhere |
+| `interrupt` | no | `abort` (default) stops generation and retries. `remind` lets the model finish — the write it was making is kept — and sends the guidance as a note before the next model call |
 
 Invalid JSON or invalid regex is skipped silently. On load, tsforge reports how many custom rules were registered.
 

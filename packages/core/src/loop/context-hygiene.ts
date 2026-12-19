@@ -10,7 +10,14 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { IChatMessage, IProvider } from "../inference";
 import { TOOL_NAME } from "../agent/agent.constants";
-import { COMPACT_SYSTEM } from "./prompt";
+import {
+  composeSummary,
+  fileOperations,
+  mergeFileOperations,
+  splitPriorSummary,
+  type IPriorSummary,
+} from "./compaction-brief";
+import { COMPACT_SYSTEM, COMPACT_UPDATE_SYSTEM } from "./prompt";
 import { isGateFeedbackInject, isChecklistSnapshot } from "./harness-inject";
 
 /**
@@ -86,7 +93,7 @@ export const PRUNE_MARKER = `${SPILL_MARKER_PREFIX} ...]\n\n`;
  * project-relative path, or null if the write failed for any reason. A spill
  * is a nice-to-have, so it must never block or fail a prune.
  */
-async function spillToolResultToDisk(
+export async function spillToolResultToDisk(
   cwd: string,
   id: string,
   content: string
@@ -362,8 +369,7 @@ function callMeta(
 
     m.toolCalls.forEach((tc, ti) => {
       const id = tc.id ?? `call_${String(ti)}`;
-      const file =
-        typeof tc.arguments.file === "string" ? tc.arguments.file : undefined;
+      const file = callFileKey(tc);
 
       meta.set(
         id,
@@ -373,6 +379,32 @@ function callMeta(
   }
 
   return meta;
+}
+
+/** The file a call is about. A RANGED read is keyed by its range too: it shows
+ *  part of the file, so it must not supersede a read that showed all of it —
+ *  only an identical ranged read. */
+function callFileKey(tc: {
+  name: string;
+  arguments: Record<string, unknown>;
+}): string | undefined {
+  const { file, startLine, endLine } = tc.arguments;
+
+  if (typeof file !== "string") {
+    return undefined;
+  }
+
+  if (
+    tc.name !== TOOL_NAME.read ||
+    (startLine === undefined && endLine === undefined)
+  ) {
+    return file;
+  }
+
+  const part = (v: unknown, missing: string): string =>
+    typeof v === "number" || typeof v === "string" ? String(v) : missing;
+
+  return `${file}@${part(startLine, "1")}-${part(endLine, "end")}`;
 }
 
 function hasLaterGateFeedback(
@@ -728,11 +760,15 @@ export async function compactConversation(
     return { before, after: before, messages, ...freed };
   }
 
-  const brief = await summarizeOlder(older, provider, signal);
+  const prior = splitPriorSummary(older);
+  const brief = await summarizeOlder(prior, provider, signal);
   const system = messages[0];
   const summary: IChatMessage = {
     role: "user",
-    content: `[Summary of the earlier conversation]\n${brief.text}`,
+    content: composeSummary(
+      brief.text,
+      mergeFileOperations(prior.files, fileOperations(prior.rest))
+    ),
   };
   const retained = conversation.slice(start);
   const next: IChatMessage[] =
@@ -758,7 +794,11 @@ function summaryLine(m: IChatMessage): string {
   const cap =
     m.role === "tool" ? SUMMARY_TOOL_RESULT_CHARS : SUMMARY_MESSAGE_CHARS;
   const calls = (m.toolCalls ?? []).map((tc) => {
-    const target = tc.arguments.path ?? tc.arguments.url ?? tc.arguments.topic;
+    const target =
+      tc.arguments.file ??
+      tc.arguments.path ??
+      tc.arguments.url ??
+      tc.arguments.topic;
 
     return typeof target === "string" ? `${tc.name}(${target})` : tc.name;
   });
@@ -772,7 +812,10 @@ function summaryLine(m: IChatMessage): string {
  * the OLDEST non-user lines go first: the user's requests are the goals the
  * brief exists to carry, and they are small.
  */
-export function summaryTranscript(older: readonly IChatMessage[]): string {
+export function summaryTranscript(
+  older: readonly IChatMessage[],
+  budget: number = SUMMARY_INPUT_CHARS
+): string {
   const lines = older.map((m) => ({
     user: m.role === "user",
     text: summaryLine(m),
@@ -781,7 +824,7 @@ export function summaryTranscript(older: readonly IChatMessage[]): string {
   let omitted = 0;
 
   for (const line of lines) {
-    if (total <= SUMMARY_INPUT_CHARS) {
+    if (total <= budget) {
       break;
     }
 
@@ -803,7 +846,10 @@ export function summaryTranscript(older: readonly IChatMessage[]): string {
 
 /** A brief written without the model: the user's latest requests, verbatim-ish.
  *  Used when the summary call fails, so compaction still frees the context. */
-export function fallbackBrief(older: readonly IChatMessage[]): string {
+export function fallbackBrief(
+  older: readonly IChatMessage[],
+  previous?: string
+): string {
   const users = older.filter((m) => m.role === "user");
   // The FIRST request is usually the overall goal; the rest are the latest.
   const picked =
@@ -815,10 +861,52 @@ export function fallbackBrief(older: readonly IChatMessage[]): string {
   );
 
   return [
+    ...(previous === undefined ? [] : [previous, ""]),
     "(The automatic summary could not be written; earlier tool activity was dropped.",
     "Check files on disk for work already done before redoing it.)",
-    ...(asks.length > 0 ? ["User requests so far:", ...asks] : []),
+    ...(asks.length > 0
+      ? [
+          previous === undefined
+            ? "User requests so far:"
+            : "User requests since the summary above:",
+          ...asks,
+        ]
+      : []),
   ].join("\n");
+}
+
+/** The summarizer's request: the plain prompt over the transcript, or — when a
+ *  previous summary exists — the update prompt with that summary handed over
+ *  WHOLE in its own block. The transcript gives up room for it, never the
+ *  other way round. */
+function summaryRequest(prior: IPriorSummary): IChatMessage[] {
+  if (prior.previous === undefined) {
+    return [
+      { role: "system", content: COMPACT_SYSTEM },
+      { role: "user", content: summaryTranscript(prior.rest) },
+    ];
+  }
+
+  const budget = Math.max(
+    SUMMARY_INPUT_CHARS - prior.previous.length,
+    Math.floor(SUMMARY_INPUT_CHARS / 2)
+  );
+
+  return [
+    { role: "system", content: COMPACT_UPDATE_SYSTEM },
+    {
+      role: "user",
+      content: [
+        "<previous-summary>",
+        prior.previous,
+        "</previous-summary>",
+        "",
+        "<new-conversation>",
+        summaryTranscript(prior.rest, budget),
+        "</new-conversation>",
+      ].join("\n"),
+    },
+  ];
 }
 
 /** Summarize the older region with bounded input, output and time. A failure
@@ -826,32 +914,27 @@ export function fallbackBrief(older: readonly IChatMessage[]): string {
  *  than propagating: a compaction that throws leaves the context exactly as
  *  full as before, so every later send would retry it and fail the same way. */
 async function summarizeOlder(
-  older: readonly IChatMessage[],
+  prior: IPriorSummary,
   provider: IProvider,
   signal?: AbortSignal
 ): Promise<{ text: string; failed?: string }> {
   const timeout = AbortSignal.timeout(SUMMARY_TIMEOUT_MS);
+  const fallback = (): string => fallbackBrief(prior.rest, prior.previous);
 
   try {
-    const res = await provider.complete(
-      [
-        { role: "system", content: COMPACT_SYSTEM },
-        { role: "user", content: summaryTranscript(older) },
-      ],
-      {
-        temperature: 0,
-        enableThinking: false,
-        maxTokens: SUMMARY_MAX_TOKENS,
-        signal:
-          signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
-      }
-    );
+    const res = await provider.complete(summaryRequest(prior), {
+      temperature: 0,
+      enableThinking: false,
+      maxTokens: SUMMARY_MAX_TOKENS,
+      signal:
+        signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
+    });
 
     if (res.content.trim().length > 0) {
       return { text: res.content };
     }
 
-    return { text: fallbackBrief(older), failed: "empty reply" };
+    return { text: fallback(), failed: "empty reply" };
   } catch (err) {
     if (signal?.aborted === true) {
       throw err;
@@ -859,6 +942,6 @@ async function summarizeOlder(
 
     const detail = err instanceof Error ? err.message : String(err);
 
-    return { text: fallbackBrief(older), failed: detail };
+    return { text: fallback(), failed: detail };
   }
 }

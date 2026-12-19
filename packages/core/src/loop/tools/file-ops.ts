@@ -17,6 +17,7 @@ import {
   toCreate,
   toRun,
   toRead,
+  type IReadArgs,
   runCommand,
   diagnoseCreateArgs,
   diagnoseEditArgs,
@@ -27,6 +28,7 @@ import { condenseToolOutput } from "./condense";
 import {
   looksLikeHarnessOmitMarker,
   hasHarnessOmittedArgs,
+  spillToolResultToDisk,
 } from "../context-hygiene";
 import {
   parseOrRepair,
@@ -102,27 +104,59 @@ export async function readFile(
 
   const content = await handle.text();
   const allLines = content.split("\n");
-  // Cap the DISPLAYED output so a huge file can't flood the model's context. The
-  // hashline snapshot below still records the FULL content, so range edits beyond
-  // the cap keep working; only the rendered view is bounded.
-  const truncated = allLines.length > MAX_READ_LINES;
-  const lines = truncated ? allLines.slice(0, MAX_READ_LINES) : allLines;
-  const note = truncated
-    ? `\n\n… [truncated: ${MAX_READ_LINES} of ${allLines.length} lines shown. ` +
-      `Read a specific range or search with \`run\` — e.g. ` +
-      `\`sed -n '${MAX_READ_LINES + 1},${MAX_READ_LINES + 200}p' ${r.file}\` ` +
-      `or \`rg <pattern> ${r.file}\`.]`
-    : "";
+  const view = readWindow(r, allLines.length);
 
+  if (view.first > allLines.length) {
+    return `read: ${r.file} has ${String(allLines.length)} lines — startLine ${String(view.first)} is past the end`;
+  }
+
+  // The hashline snapshot records the FULL content whatever is displayed, so
+  // an edit anchored on a line outside the view still resolves.
   ctx.snapshotStore ??= new SessionSnapshotStore();
 
   const hash = ctx.snapshotStore.record(r.file, content);
   const header = formatHashHeader(r.file, hash);
-  const annotated = lines
-    .map((line, i) => `${i + 1}${HL_LINE_SEP}${line}`)
+  const annotated = allLines
+    .slice(view.first - 1, view.last)
+    .map((line, i) => `${view.first + i}${HL_LINE_SEP}${line}`)
     .join("\n");
 
-  return `${header}\n${annotated}${note}`;
+  return `${header}\n${annotated}${readNote(r.file, view, allLines.length)}`;
+}
+
+interface IReadWindow {
+  /** First and last line shown (1-based, inclusive). */
+  readonly first: number;
+  readonly last: number;
+  /** The view stops short of what was asked for, to bound the output. */
+  readonly capped: boolean;
+}
+
+/** The lines a `read` shows: the requested range, clipped to the file and
+ *  capped at MAX_READ_LINES so a huge file cannot flood the context. */
+function readWindow(r: IReadArgs, total: number): IReadWindow {
+  const first = r.startLine ?? 1;
+  const wanted = Math.min(r.endLine ?? total, total);
+  const last = Math.min(wanted, first + MAX_READ_LINES - 1);
+
+  return { first, last, capped: last < wanted };
+}
+
+/** What follows the lines: nothing for a whole small file; otherwise which
+ *  lines these are, and how to get the next ones WITH `read` — a `sed` through
+ *  `run` would show them without recording the snapshot `edit_lines` needs. */
+function readNote(file: string, view: IReadWindow, total: number): string {
+  if (view.first === 1 && view.last === total) {
+    return "";
+  }
+
+  const span = `lines ${String(view.first)}-${String(view.last)} of ${String(total)}`;
+
+  return view.capped
+    ? `\n\n… [truncated: ${span} shown. Read on with \`read\` ` +
+        `{ file: "${file}", startLine: ${String(view.last + 1)} }, ` +
+        `or find the part you need with \`search\`.]`
+    : `\n\n[${span}]`;
 }
 
 /** Cap on the lines a single `read` renders — a huge file would otherwise wall
@@ -760,6 +794,8 @@ export async function runShell(
     });
   }
 
+  const spill = await spillNote(ctx.cwd, raw, output);
+
   // If the command surfaced lint/type errors, attach the failing rules' own
   // bad→good docs to what the model reads — so it fixes from examples, not blind.
   const help = res.exitCode === 0 ? "" : ruleHelpFromOutput(output);
@@ -777,7 +813,34 @@ export async function runShell(
     output: `${output}${guidance}`,
   });
 
-  return `exit ${res.exitCode}\n${output}${guidance}`;
+  return `exit ${res.exitCode}\n${output}${spill}${guidance}`;
+}
+
+/**
+ * When `shown` is a cut-down view of an output too big to show, keep the whole
+ * thing on disk and return the line that says where. The cut used to be final:
+ * whatever the head-and-tail view dropped was gone, and the model could only
+ * rerun the command with a filter and hope. Best-effort — "" when nothing was
+ * cut or the write failed.
+ */
+async function spillNote(
+  cwd: string,
+  raw: string,
+  shown: string
+): Promise<string> {
+  if (
+    raw.length <= LOOP_LIMITS.maxToolOutputChars ||
+    shown.length >= raw.length
+  ) {
+    return "";
+  }
+
+  const id = `run-${Bun.hash.xxHash32(raw, 0).toString(16)}`;
+  const path = await spillToolResultToDisk(cwd, id, raw);
+
+  return path === null
+    ? ""
+    : `\n[full output (${String(raw.length)} chars) saved to ${path} — read or search it for what is cut above]`;
 }
 
 /**

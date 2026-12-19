@@ -86,3 +86,49 @@ describe("stripMouseReports", () => {
     expect(stripMouseReports(`x${ESC}[<0;1;2My`)).toBe("xy");
   });
 });
+
+describe("any escape sequence split across chunks is reassembled", () => {
+  test("a CSI-u key split before its final byte arrives whole", () => {
+    const f = createMouseCsiFilter();
+    const first = f.feed(`${ESC}[13;2`);
+
+    expect(first.cleaned).toBe("");
+    expect(first.holding).toBe(true);
+
+    const second = f.feed("u");
+
+    expect(second.cleaned).toBe(`${ESC}[13;2u`);
+    expect(second.holding).toBe(false);
+  });
+
+  test("an SS3 key split after ESC O arrives whole", () => {
+    const f = createMouseCsiFilter();
+
+    expect(f.feed(`${ESC}O`).holding).toBe(true);
+    expect(f.feed("A").cleaned).toBe(`${ESC}OA`);
+  });
+
+  test("a half sequence that never completes is dropped, not typed", () => {
+    const f = createMouseCsiFilter();
+
+    f.feed(`${ESC}[13;2`);
+
+    expect(f.flush().cleaned).toBe("");
+  });
+
+  test("a held ESC [ with nothing after it is still Alt+[", () => {
+    const f = createMouseCsiFilter();
+
+    f.feed(`${ESC}[`);
+
+    expect(f.flush().cleaned).toBe(`${ESC}[`);
+  });
+
+  test("text before a split sequence is delivered at once", () => {
+    const f = createMouseCsiFilter();
+    const out = f.feed(`abc${ESC}[1;5`);
+
+    expect(out.cleaned).toBe("abc");
+    expect(out.holding).toBe(true);
+  });
+});

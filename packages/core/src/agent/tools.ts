@@ -292,10 +292,37 @@ export function toRun(
   return typeof command === "string" ? { command } : null;
 }
 
-export function toRead(args: Record<string, unknown>): { file: string } | null {
+/** A 1-based line number from a tool argument: a positive integer, or a string
+ *  of one (models send both). Anything else is "not given". */
+function lineArg(value: unknown): number | undefined {
+  const n = typeof value === "string" ? Number(value) : value;
+
+  return typeof n === "number" && Number.isInteger(n) && n > 0 ? n : undefined;
+}
+
+export interface IReadArgs {
+  file: string;
+  /** First line to return (1-based). Omitted = from the top. */
+  startLine?: number;
+  /** Last line to return (1-based, inclusive). Omitted = to the end. */
+  endLine?: number;
+}
+
+export function toRead(args: Record<string, unknown>): IReadArgs | null {
   const file = fileArg(args);
 
-  return file !== null ? { file } : null;
+  if (file === null) {
+    return null;
+  }
+
+  const startLine = lineArg(args.startLine);
+  const endLine = lineArg(args.endLine);
+
+  return {
+    file,
+    ...(startLine === undefined ? {} : { startLine }),
+    ...(endLine === undefined ? {} : { endLine }),
+  };
 }
 
 /**

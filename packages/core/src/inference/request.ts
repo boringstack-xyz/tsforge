@@ -3,6 +3,7 @@ import type {
   ICompleteOptions,
   IOpenAICompatibleConfig,
 } from "./inference.types";
+import { fitOutputTokens } from "./output-budget";
 import type { IReasoningProfile, ReasoningStyle } from "./reasoning-profile";
 import {
   DEFAULT_TOKEN_CAP,
@@ -126,9 +127,12 @@ function profileFields(
   setPath(
     body,
     p.tokenCap ?? DEFAULT_TOKEN_CAP,
-    configured !== undefined && Number.isFinite(configured)
-      ? configured
-      : PROVIDER_LIMITS.maxTokens
+    fitOutputTokens(
+      configured !== undefined && Number.isFinite(configured)
+        ? configured
+        : PROVIDER_LIMITS.maxTokens,
+      opts.outputRoom
+    )
   );
 
   if (p.thinking !== undefined && opts.enableThinking !== undefined) {

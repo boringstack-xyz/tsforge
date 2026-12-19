@@ -10,6 +10,7 @@ export type TuiPaneAction =
   | "pane.unfocus"
   | "pane.moveUp"
   | "pane.moveDown"
+  | "screen.repaint"
   | "keymap.show";
 
 export const TUI_PANE_ACTIONS: readonly TuiPaneAction[] = [
@@ -19,6 +20,7 @@ export const TUI_PANE_ACTIONS: readonly TuiPaneAction[] = [
   "pane.unfocus",
   "pane.moveUp",
   "pane.moveDown",
+  "screen.repaint",
   "keymap.show",
 ];
 
@@ -37,6 +39,8 @@ export const DEFAULT_TUI_KEYBINDINGS: Readonly<
   // instead of reaching the prompt. Vim keys are opt-in via `tui.keybindings`.
   "pane.moveUp": ["up"],
   "pane.moveDown": ["down"],
+  // The way out of any corruption that reaches the screen: redraw every row.
+  "screen.repaint": ["ctrl+l"],
   "keymap.show": ["?"],
 };
 

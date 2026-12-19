@@ -5,6 +5,8 @@ import type {
   ITokenUsage,
   TokenChannel,
 } from "../inference";
+import { withheldEditTools } from "./edit-tools";
+import { outputRoom } from "../inference/output-budget";
 import { StreamInterruptedError } from "../inference";
 import { isContextOverflow } from "../agent/agent-runner";
 import type { ITask } from "../spec";
@@ -167,7 +169,11 @@ import {
 } from "./loop.constants";
 import type { Reporter, ILoopEvent, IHandoff } from "./loop.types";
 import type { TtsrManager } from "./ttsr";
-import { initTtsrManager, applyTtsrInterrupt } from "./ttsr-init";
+import {
+  initTtsrManager,
+  applyTtsrInterrupt,
+  injectTtsrReminders,
+} from "./ttsr-init";
 import { assistantMessage } from "./assistant-message";
 import { selectThinking, offeredToolsFor, usageEvent } from "./model-call";
 import { activeOverlay } from "../self-harness/overlay";
@@ -2127,6 +2133,17 @@ export class Session {
     return this.lastUsage?.promptTokens ?? 0;
   }
 
+  /** The reply's token room for the next call, as a spreadable option. */
+  private outputRoomOption(): { outputRoom?: number } {
+    const room = outputRoom({
+      contextWindow: this.cfg.contextWindow,
+      lastUsage: this.lastUsage,
+      messages: this.ctx.messages,
+    });
+
+    return room === undefined ? {} : { outputRoom: room };
+  }
+
   /** If the held context is at/over the auto-compact threshold, the percent full
    *  (for the notice); otherwise undefined. Needs a known window AND real usage
    *  from a prior turn — both absent on the first send, so it never fires early. */
@@ -3444,7 +3461,10 @@ export class Session {
       activeOverlay()?.toolOverrides ?? [],
       this.activePlanId !== null && this.activePlanId.length > 0,
       this.greenfieldMode,
-      this.deferredTools()
+      new Set([
+        ...this.deferredTools(),
+        ...withheldEditTools(this.provider.editTools),
+      ])
     );
 
     // An auto gate waiting for code, or a gate the user cleared: the gate-only
@@ -3634,6 +3654,12 @@ export class Session {
     let firstTokenAt = 0;
 
     this.ttsrManager?.resetBuffer();
+    injectTtsrReminders(
+      this.ttsrManager,
+      this.ctx.messages,
+      this.report,
+      SESSION_ID
+    );
 
     // R2 per-call model overrides (temperature, reasoning effort) — applied to
     // the NEXT main-loop turn only, then cleared. Auxiliary calls (planning,
@@ -3658,6 +3684,7 @@ export class Session {
         ? {}
         : { thinkingTokenBudget: this.cfg.thinkingTokenBudget }),
       ...this.ttsrCallOption(),
+      ...this.outputRoomOption(),
       ...(signal === undefined ? {} : { signal }),
       onToken: (token: string, channel: TokenChannel) => {
         // Stamp the first token so tokens/sec measures generation rate (excluding

@@ -69,6 +69,24 @@ describe("counting", () => {
     );
   });
 
+  test("argument key order does not make a call new", () => {
+    const a = call("edit", {
+      file: "a.ts",
+      opts: { x: 1, y: [2, { p: 1, q: 2 }] },
+    });
+    const b = call("edit", {
+      opts: { y: [2, { q: 2, p: 1 }], x: 1 },
+      file: "a.ts",
+    });
+
+    expect(callFingerprint(a)).toBe(callFingerprint(b));
+    expect(callFingerprint(a)).not.toBe(
+      callFingerprint(
+        call("edit", { file: "a.ts", opts: { x: 1, y: [{ p: 1, q: 2 }, 2] } })
+      )
+    );
+  });
+
   test("other calls in between do not reset it", () => {
     const log: RepeatLog = new Map();
 

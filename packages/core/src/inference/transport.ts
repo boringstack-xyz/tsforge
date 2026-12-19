@@ -32,7 +32,7 @@ const CAUSE_DEPTH = 8;
  * The old message-only regex meant the whole ride-out-a-restart feature was a
  * no-op off Bun — one refused connect and the turn died on attempt 1.
  */
-function isTransientNetworkError(err: unknown, depth = 0): boolean {
+export function isTransientNetworkError(err: unknown, depth = 0): boolean {
   if (depth > CAUSE_DEPTH || !(err instanceof Error)) {
     return false;
   }

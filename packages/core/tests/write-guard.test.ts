@@ -1,5 +1,14 @@
 import { test, expect, describe } from "bun:test";
-import { appendReformatEcho, reformatEcho } from "../src/loop/write-guard";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SessionSnapshotStore } from "../src/files/hashline";
+import { computeFileHash } from "../src/files/hashline-format";
+import {
+  appendReformatEcho,
+  reformatEcho,
+  resyncSnapshot,
+} from "../src/loop/write-guard";
 
 describe("reformatEcho (preventive ACI echo after format)", () => {
   test("no echo when the auto-format changed nothing", () => {
@@ -53,5 +62,35 @@ describe("appendReformatEcho (dirty write-check still gets format hint)", () => 
     const code = "export const x = 1;\n";
 
     expect(appendReformatEcho(feedback, "a.ts", code, code)).toBe(feedback);
+  });
+});
+
+describe("the hash the model holds after an auto-format", () => {
+  test("the reformat note carries the hash of what is now on disk", () => {
+    const current = 'export const x = "a";\n';
+    const out = reformatEcho("a.ts", "export const x = 'a'\n", current);
+
+    expect(out).toContain(`#${computeFileHash(current)}`);
+  });
+
+  test("resyncSnapshot makes the on-disk content the store's head", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "tsforge-resync-"));
+    const store = new SessionSnapshotStore();
+
+    store.record("a.ts", "export const x = 'a'\n");
+    await writeFile(join(dir, "a.ts"), 'export const x = "a";\n');
+
+    resyncSnapshot(store, dir, "a.ts");
+
+    expect(store.head("a.ts")?.hash).toBe(
+      computeFileHash('export const x = "a";\n')
+    );
+
+    // A file the model never read or hash-edited is not pulled into the store.
+    await writeFile(join(dir, "b.ts"), "x\n");
+    resyncSnapshot(store, dir, "b.ts");
+    expect(store.head("b.ts")).toBeNull();
+
+    await rm(dir, { recursive: true, force: true });
   });
 });

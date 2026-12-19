@@ -152,3 +152,37 @@ test("decodeKeys handles a 50KB paste in linear time", () => {
   expect(events.every((e) => e.name === "char")).toBe(true);
   expect(ms).toBeLessThan(1_500);
 });
+
+describe("escape sequences the editor has no binding for", () => {
+  const typed = (chunk: string): string =>
+    decodeKeys(chunk)
+      .filter((k) => k.name === "char")
+      .map((k) => k.text)
+      .join("");
+
+  test("an unknown CSI key (F5, focus-in) types nothing", () => {
+    expect(decodeKeys("\x1b[15~")).toEqual([]);
+    expect(decodeKeys("\x1b[I")).toEqual([]);
+    expect(decodeKeys("\x1b[1;5P")).toEqual([]);
+  });
+
+  test("an unknown SS3 key types nothing", () => {
+    expect(decodeKeys("\x1bOZ")).toEqual([]);
+  });
+
+  test("text around an unknown sequence is kept", () => {
+    expect(typed("a\x1b[15~b")).toBe("ab");
+  });
+
+  test("Alt+[ on its own is still Alt+[", () => {
+    const events = decodeKeys("\x1b[");
+
+    expect(events).toHaveLength(1);
+    expect(events[0]?.alt).toBe(true);
+    expect(events[0]?.text).toBe("[");
+  });
+
+  test("known keys still decode", () => {
+    expect(decodeKeys("\x1b[A")[0]?.name).toBe("up");
+  });
+});

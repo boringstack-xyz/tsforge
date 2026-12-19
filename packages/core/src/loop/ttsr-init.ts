@@ -93,6 +93,38 @@ export async function initTtsrManager(
 }
 
 /**
+ * Deliver the guidance of every remind-mode rule that matched during the last
+ * model call, as ONE user note. Called just before the next model call, when
+ * the history ends with that call's tool results — a note pushed any earlier
+ * would land between a tool call and its result, which strict APIs reject.
+ */
+export function injectTtsrReminders(
+  ttsrManager: TtsrManager | null,
+  messages: IChatMessage[],
+  report: Reporter,
+  taskId: string
+): void {
+  const reminders = ttsrManager?.takeReminders() ?? [];
+
+  if (reminders.length === 0) {
+    return;
+  }
+
+  report({
+    kind: "ttsr",
+    task: taskId,
+    message: `ℹ TTSR reminder: ${reminders.map((r) => r.name).join(", ")}`,
+  });
+  messages.push({
+    role: "user",
+    content:
+      "ℹ note on what you just wrote (it was kept — nothing was interrupted): " +
+      `${reminders.map((r) => r.guidance).join(" ")} ` +
+      "If that applies to your last output, fix it in your next edit.",
+  });
+}
+
+/**
  * Apply a TTSR interrupt: count it, report it, inject the corrective guidance as
  * a user message, and silence the offending RULE once its per-rule cap is hit —
  * one stubborn pattern must not blind the other rules for the rest of the task.

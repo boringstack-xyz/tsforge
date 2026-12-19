@@ -1,3 +1,5 @@
+import type { EditTools } from "./inference.types";
+
 /**
  * Provider tuning. Defaults for the OpenAI-compatible client — kept with the
  * inference domain (not a global bucket) so the provider's knobs live next to it.
@@ -41,3 +43,10 @@ export const PROVIDER_DEFAULTS = {
   baseUrl: "http://localhost:8000/v1",
   model: "deepseek-v4-flash",
 } as const;
+
+/** The values models.json `editTools` accepts (see `loop/edit-tools.ts`). */
+export const EDIT_TOOLS_VALUES: readonly EditTools[] = [
+  "both",
+  "replace",
+  "lines",
+];

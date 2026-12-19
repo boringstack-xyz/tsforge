@@ -24,6 +24,12 @@ export interface ITtsrRule {
   readonly repeatMode: "once" | "cooldown";
   /** Gap (in completed turns) before a "cooldown"-mode rule can re-fire. */
   readonly repeatGap?: number;
+  /** What a match does. `"abort"` (the default) stops generation and retries
+   *  with the guidance. `"remind"` lets the model finish — the write it was
+   *  making is kept and runs — and delivers the guidance as a note before the
+   *  next model call. Use it where the pattern is worth correcting but not
+   *  worth throwing a whole file write away for. */
+  readonly interrupt?: "abort" | "remind";
 }
 
 /** Match context: information about the stream being monitored. */
@@ -56,6 +62,8 @@ export class TtsrManager {
   };
   private readonly turnCounts: Map<string, number> = new Map<string, number>();
   private messageCount = 0;
+  /** Remind-mode rules that matched and have not been delivered yet. */
+  private reminders: ITtsrRule[] = [];
 
   /** Max chars to retain in rolling buffer (patterns spanning ~10 chunks). */
   private readonly BUFFER_SIZE = 512;
@@ -115,6 +123,10 @@ export class TtsrManager {
     const count = (this.interruptCounts.get(ruleName) ?? 0) + 1;
 
     this.interruptCounts.set(ruleName, count);
+    // Arm the repeat policy here, at the one place every interrupt passes
+    // through: `repeatMode`/`repeatGap` did nothing while this was left to a
+    // caller that never made the call.
+    this.markFired(ruleName, this.messageCount);
 
     if (count >= this.RULE_INTERRUPT_CAP && !this.silencedRules.has(ruleName)) {
       this.silencedRules.add(ruleName);
@@ -137,6 +149,8 @@ export class TtsrManager {
     this.interruptCounts.clear();
     this.silencedRules.clear();
     this.disabled = false;
+    // A note about the previous send's output has nothing to attach to now.
+    this.reminders = [];
   }
 
   checkDelta(text: string, context: IMatchContext): ITtsrRule | null {
@@ -175,12 +189,32 @@ export class TtsrManager {
         continue;
       }
 
-      if (this.doesMatch(ruleName, buf)) {
+      if (!this.doesMatch(ruleName, buf)) {
+        continue;
+      }
+
+      if (rule.interrupt !== "remind") {
         return rule;
       }
+
+      // Queue it and keep scanning: an abort rule may still match this delta.
+      // Arming the repeat policy now is what stops the SAME stream queueing it
+      // again on the next delta.
+      this.reminders.push(rule);
+      this.markFired(ruleName, this.messageCount);
     }
 
     return null;
+  }
+
+  /** The remind-mode rules that matched since the last call, oldest first.
+   *  Draining: each is handed over once. */
+  takeReminders(): ITtsrRule[] {
+    const taken = this.reminders;
+
+    this.reminders = [];
+
+    return taken;
   }
 
   /** Mark a rule as fired at the current turn (for repeat policy tracking). */
@@ -341,7 +375,9 @@ export function parseProjectRules(content: string): ITtsrRule[] {
       fileGlobs
     );
 
-    rules.push(rule);
+    rules.push(
+      item.interrupt === "remind" ? { ...rule, interrupt: "remind" } : rule
+    );
   }
 
   return rules;

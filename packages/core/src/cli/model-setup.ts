@@ -133,6 +133,10 @@ export function providerConfig(entry: IModelEntry): IOpenAICompatibleConfig {
       ? {}
       : { planThinking: entry.planThinking }),
     ...(entry.thinking === undefined ? {} : { thinking: entry.thinking }),
+    ...(entry.editTools === undefined ? {} : { editTools: entry.editTools }),
+    ...(entry.fallbackBaseUrls === undefined
+      ? {}
+      : { fallbackBaseUrls: entry.fallbackBaseUrls }),
     ...(entry.reasoningEffort === undefined
       ? {}
       : { reasoningEffort: entry.reasoningEffort }),

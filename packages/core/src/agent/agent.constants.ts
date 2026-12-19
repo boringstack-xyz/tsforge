@@ -360,10 +360,20 @@ export const READ_TOOL = {
   function: {
     name: TOOL_NAME.read,
     description:
-      "Read a file's current contents from the working directory. The result is headed `¶path#HASH` — the hash identifies this exact version of the file (`edit_lines` takes it as its anchor).",
+      "Read a file's current contents from the working directory. The result is headed `¶path#HASH` — the hash identifies this exact version of the file (`edit_lines` takes it as its anchor). Pass `startLine`/`endLine` to read just part of a large file; line numbers in the result are always the file's real ones.",
     parameters: {
       type: "object",
-      properties: { file: { type: "string" } },
+      properties: {
+        file: { type: "string" },
+        startLine: {
+          type: "number",
+          description: "optional first line to return (1-based)",
+        },
+        endLine: {
+          type: "number",
+          description: "optional last line to return (1-based, inclusive)",
+        },
+      },
       required: ["file"],
     },
   },
@@ -913,7 +923,7 @@ export const SEARCH_TOOL = {
   function: {
     name: TOOL_NAME.search,
     description:
-      "ripgrep the working directory for a pattern — your primary way to FIND code without knowing file paths. Returns file:line matches.",
+      "ripgrep the working directory for a pattern — your primary way to FIND code without knowing file paths. Returns matches grouped by file, each as `line: text`; a final bracketed line says so when results were left out.",
     parameters: {
       type: "object",
       properties: {
