@@ -27,8 +27,10 @@ const BAR = "[｜|]";
 const OPEN = `<${BAR}DSML${BAR}\\s*`;
 const CLOSE = `</${BAR}DSML${BAR}\\s*`;
 
+/** An invoke ends at its own closing tag — or at the end of the calls block,
+ *  which the model sometimes writes without closing the invoke first. */
 const INVOKE = new RegExp(
-  `${OPEN}invoke\\s+name="([^"]+)"\\s*>([\\s\\S]*?)${CLOSE}invoke\\s*>`,
+  `${OPEN}invoke\\s+name="([^"]+)"\\s*>([\\s\\S]*?)${CLOSE}(?:invoke|(?:function_)?calls)\\s*>`,
   "gu"
 );
 const PARAMETER = new RegExp(
@@ -89,22 +91,31 @@ export function salvageDsmlCalls(
   return calls;
 }
 
-const CALLS_CLOSED = new RegExp(`${CLOSE}(?:function_)?calls\\s*>\\s*$`, "u");
+const CALLS_CLOSED = new RegExp(`${CLOSE}(?:function_)?calls\\s*>`, "u");
 
-/** How much of the tail to look at: the closing tag is short. */
-const TAIL_CHARS = 48;
+/** Longest closing tag, so a tag split across two chunks is still seen. */
+const CLOSING_TAG_CHARS = 32;
 
 /**
- * True when `content` ends with the closing tag of a leaked call block.
+ * Where a leaked call block's closing tag ends in `content`, looking only at
+ * the last `added` characters (plus enough before them to catch a tag split
+ * across chunks); -1 when there is none.
  *
  * That tag is where the turn ends. The server did not recognise the call, so
  * it does not stop the model there, and the model — having "called a tool" —
  * writes the same block again, and again, until the repetition guard ends the
- * run as degenerated. Stopping the stream at the first closed block turns a
- * dead run into an ordinary tool call.
+ * run as degenerated. Stopping the stream there turns a dead run into an
+ * ordinary tool call. The tag is rarely the END of a chunk (the server packs
+ * several tokens into one), so the caller cuts the content at the offset
+ * returned here.
  */
-export function closesLeakedDsmlCalls(content: string): boolean {
-  return (
-    content.includes("DSML") && CALLS_CLOSED.test(content.slice(-TAIL_CHARS))
-  );
+export function leakedDsmlCallsEnd(content: string, added: number): number {
+  if (!content.includes("DSML")) {
+    return -1;
+  }
+
+  const from = Math.max(0, content.length - added - CLOSING_TAG_CHARS);
+  const match = CALLS_CLOSED.exec(content.slice(from));
+
+  return match === null ? -1 : from + match.index + match[0].length;
 }

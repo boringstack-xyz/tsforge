@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import {
-  closesLeakedDsmlCalls,
+  leakedDsmlCallsEnd,
   salvageDsmlCalls,
 } from "../src/inference/dsml-format";
 import { streamResponse } from "../src/inference/stream";
@@ -82,6 +82,20 @@ describe("salvageDsmlCalls", () => {
     ).toEqual([]);
   });
 
+  // Seen live: the model closed the block but skipped `</invoke>`.
+  test("an invoke closed only by the end of the calls block is still a call", () => {
+    const content = [
+      `<${B}DSML${B} calls>`,
+      `<${B}DSML${B} invoke name="run">`,
+      `<${B}DSML${B} parameter name="command" string="true">bun test</${B}DSML${B} parameter>`,
+      `</${B}DSML${B} calls>`,
+    ].join("\n");
+
+    expect(salvageDsmlCalls(content, KNOWN)).toEqual([
+      { name: "run", arguments: { command: "bun test" } },
+    ]);
+  });
+
   test("prose that only mentions DSML yields nothing", () => {
     expect(
       salvageDsmlCalls("DeepSeek uses DSML for tool calls.", KNOWN)
@@ -115,11 +129,11 @@ describe("a leaked call block ends the turn", () => {
     return new Response(stream, { status: 200 });
   }
 
-  test("closesLeakedDsmlCalls sees the closing tag at the end of the text", () => {
-    expect(closesLeakedDsmlCalls(READ)).toBe(true);
-    expect(closesLeakedDsmlCalls(`${READ}\n`)).toBe(true);
-    expect(closesLeakedDsmlCalls(READ.slice(0, -8))).toBe(false);
-    expect(closesLeakedDsmlCalls("plain prose about DSML calls>")).toBe(false);
+  test("leakedDsmlCallsEnd finds where the closing tag ends, within the new text", () => {
+    expect(leakedDsmlCallsEnd(READ, READ.length)).toBe(READ.length);
+    expect(leakedDsmlCallsEnd(`${READ}\nmore`, 5)).toBe(READ.length);
+    expect(leakedDsmlCallsEnd(READ.slice(0, -8), 20)).toBe(-1);
+    expect(leakedDsmlCallsEnd("plain prose about DSML calls>", 29)).toBe(-1);
   });
 
   // Seen live: the server did not recognise the call, so it never stopped the
@@ -140,6 +154,29 @@ describe("a leaked call block ends the turn", () => {
       { name: "read", arguments: { file: "coupons.ts" } },
     ]);
     expect(res.degenerated).toBeUndefined();
+    expect(res.content.split("invoke name=").length - 1).toBe(1);
+  });
+
+  // The server packs several tokens into one chunk, so the closing tag often
+  // arrives with the start of the NEXT block already attached to it.
+  test("the stop still fires when the closing tag is not the end of the chunk", async () => {
+    const res = await streamResponse(
+      sse([
+        delta(
+          `${READ}\n\n<${B}DSML${B} calls>\n<${B}DSML${B} invoke name="read">`
+        ),
+        ...Array.from({ length: 40 }, () => delta(`${READ}\n`)),
+      ]),
+      () => undefined
+    );
+
+    expect(res.toolCalls).toEqual([
+      { name: "read", arguments: { file: "coupons.ts" } },
+    ]);
+    expect(res.degenerated).toBeUndefined();
+    // Nothing after the FIRST closing tag is kept — not the second block
+    // that had already started in the same chunk.
+    expect(res.content.endsWith(`</${B}DSML${B} calls>`)).toBe(true);
     expect(res.content.split("invoke name=").length - 1).toBe(1);
   });
 });

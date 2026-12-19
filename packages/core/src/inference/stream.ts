@@ -5,7 +5,7 @@ import type {
   ITtsrWatcher,
   TokenChannel,
 } from "./inference.types";
-import { closesLeakedDsmlCalls } from "./dsml-format";
+import { leakedDsmlCallsEnd } from "./dsml-format";
 import { ModelRequestError, StreamInterruptedError } from "./inference.types";
 import { repairArgKeyBleed } from "./arg-key-format";
 import { isArray, isRecord } from "../lib/guards";
@@ -187,7 +187,12 @@ function consumeContentDelta(
   acc.content += text;
   onToken(text, "content");
 
-  if (closesLeakedDsmlCalls(acc.content)) {
+  const callsEnd = leakedDsmlCallsEnd(acc.content, text.length);
+
+  if (callsEnd !== -1) {
+    // Whatever shares the chunk with the closing tag is the start of the
+    // repeat: it is not part of the turn.
+    acc.content = acc.content.slice(0, callsEnd);
     acc.leakedCallsClosed = true;
 
     return true;
