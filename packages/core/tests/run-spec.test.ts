@@ -74,3 +74,35 @@ test("blocks when all tasks pass but the whole-spec verify fails", async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("suppressReview keeps the post-green review from running for any task", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "tsforge-spec-"));
+
+  try {
+    const steps = [runStep("touch 1.txt"), STOP, runStep("touch 2.txt"), STOP];
+    const reviewEvents = async (suppressReview?: boolean): Promise<number> => {
+      await rm(join(dir, "1.txt"), { force: true });
+      await rm(join(dir, "2.txt"), { force: true });
+
+      let seen = 0;
+
+      await runSpec(twoTaskSpec("true"), dir, scripted(steps), {
+        onEvent: (event) => {
+          if (/review/i.test(event.message)) {
+            seen += 1;
+          }
+        },
+        ...(suppressReview === undefined ? {} : { suppressReview }),
+      });
+
+      return seen;
+    };
+
+    // By default each green task is followed by the review step (here it has
+    // nothing to review, and says so).
+    expect(await reviewEvents()).toBeGreaterThan(0);
+    expect(await reviewEvents(true)).toBe(0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

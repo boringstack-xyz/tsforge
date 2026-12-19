@@ -11,6 +11,10 @@ export interface IRunSpecOptions {
   temperature?: number;
   enableThinking?: boolean;
   thinkingTokenBudget?: number;
+  /** Skip the post-green agent review after each task — see
+   *  `IRunOptions.suppressReview`. For callers that do not use its findings,
+   *  such as eval sweeps. */
+  suppressReview?: boolean;
 }
 
 /**
@@ -28,6 +32,7 @@ export async function runSpec(
 ): Promise<ISpecResult> {
   const { parse, onEvent, temperature, enableThinking, thinkingTokenBudget } =
     opts;
+  const suppressReview = opts.suppressReview === true;
   const report: Reporter = onEvent ?? (() => undefined);
   const results: IRunResult[] = [];
 
@@ -38,6 +43,7 @@ export async function runSpec(
       temperature,
       enableThinking,
       thinkingTokenBudget,
+      suppressReview,
     });
 
     results.push(result);
