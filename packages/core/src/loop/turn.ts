@@ -940,6 +940,7 @@ function toolContextFor(ctx: ILoopCtx, report: Reporter): IToolContext {
     report,
     task: ctx.task.id,
     tsService: ctx.tsService,
+    ...(ctx.task.context === undefined ? {} : { locked: ctx.task.context }),
     ...ctx.tool,
   };
 }

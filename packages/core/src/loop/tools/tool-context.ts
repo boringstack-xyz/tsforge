@@ -1,5 +1,5 @@
 import { repairArgs } from "../../agent/tool-repair";
-import { writable, normalizeWorkspacePath } from "../../lib/scope";
+import { isInScope, writable, normalizeWorkspacePath } from "../../lib/scope";
 import type { TsService } from "../../lsp";
 import type { Reporter } from "../loop.types";
 import type { SessionSnapshotStore } from "../../files/hashline";
@@ -121,6 +121,10 @@ export interface IToolContext {
   pulledTopics?: Set<string>;
   /** Editable scope — `edit`/`create` outside it are rejected. */
   files: string[];
+  /** The task's read-only `context` files — its acceptance tests and fixtures.
+   *  Never writable, whatever `files` and the test-sibling rule would allow:
+   *  a model that may edit the test it is graded by can pass by rewriting it. */
+  locked?: readonly string[];
   /** Optional edit guard: vetoes an applied edit (reverted on veto). Absent ⇒ no
    *  guard. The core tool stays domain-agnostic; overlays inject the rule. */
   editGuard?: EditGuard;
@@ -265,10 +269,28 @@ export function str(args: Record<string, unknown>, key: string): string {
 export function resolveWritable(
   ctx: IToolContext,
   file: string
-): { path: string; writable: boolean } {
+): { path: string; writable: boolean; locked: boolean } {
   const path = normalizeWorkspacePath(ctx.cwd, file);
+  const locked = isInScope(path, [...(ctx.locked ?? [])]);
 
-  return { path, writable: writable(path, ctx.files) };
+  return { path, writable: !locked && writable(path, ctx.files), locked };
+}
+
+/** Why a write to `target` was refused, as the model reads it. */
+export function scopeRejection(
+  ctx: IToolContext,
+  verb: string,
+  target: { path: string; locked: boolean }
+): string {
+  if (target.locked) {
+    return (
+      `${verb} ${target.path} REJECTED: it is read-only — a context file this task ` +
+      "is checked against (its tests or fixtures). Change the implementation " +
+      `so it satisfies that file as written. You may only edit/create: ${ctx.files.join(", ")}.`
+    );
+  }
+
+  return `${verb} ${target.path} REJECTED: out of scope. You may only edit/create: ${ctx.files.join(", ")} (or throwaway files under scratch/).`;
 }
 
 export interface IParseResult<T> {
