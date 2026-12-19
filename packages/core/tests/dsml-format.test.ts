@@ -96,6 +96,39 @@ describe("salvageDsmlCalls", () => {
     ]);
   });
 
+  // Recorded: the closing tag of one parameter doubles as the opening of the
+  // next, and the last one is closed by a bare `</｜DSML｜>`. Parsed strictly,
+  // these calls were recovered with NO arguments, rejected, and repeated until
+  // the run was stopped.
+  test("a closing tag that carries the next parameter is read as both", () => {
+    const content = [
+      `<${B}DSML${B} calls>`,
+      `<${B}DSML${B} invoke name="read">`,
+      `<${B}DSML${B} parameter name="file" string="true">patch.ts</${B}DSML${B} parameter name="startLine" string="false">137</${B}DSML${B} parameter name="endLine" string="false">215</${B}DSML${B}>`,
+      `</${B}DSML${B} calls>`,
+    ].join("\n");
+
+    expect(salvageDsmlCalls(content, KNOWN)).toEqual([
+      {
+        name: "read",
+        arguments: { file: "patch.ts", startLine: 137, endLine: 215 },
+      },
+    ]);
+  });
+
+  test("a parameter closed by a bare closing marker keeps its value", () => {
+    const content = [
+      `<${B}DSML${B} calls>`,
+      `<${B}DSML${B} invoke name="run">`,
+      `<${B}DSML${B} parameter name="command" string="true">sed -n '137,215p' patch.ts</${B}DSML${B}>`,
+      `</${B}DSML${B} calls>`,
+    ].join("\n");
+
+    expect(salvageDsmlCalls(content, KNOWN)).toEqual([
+      { name: "run", arguments: { command: "sed -n '137,215p' patch.ts" } },
+    ]);
+  });
+
   test("prose that only mentions DSML yields nothing", () => {
     expect(
       salvageDsmlCalls("DeepSeek uses DSML for tool calls.", KNOWN)

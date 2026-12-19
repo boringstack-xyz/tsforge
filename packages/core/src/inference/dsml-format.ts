@@ -33,8 +33,16 @@ const INVOKE = new RegExp(
   `${OPEN}invoke\\s+name="([^"]+)"\\s*>([\\s\\S]*?)${CLOSE}(?:invoke|(?:function_)?calls)\\s*>`,
   "gu"
 );
+/**
+ * One parameter: its opening tag, then its value up to the next closing marker
+ * of ANY kind. The model does not always write `</｜DSML｜ parameter>`:
+ * it closes one parameter with a tag that already names the next
+ * (`</｜DSML｜ parameter name="startLine" …>`), and ends the last with a bare
+ * `</｜DSML｜>`. So a tag with a leading slash also opens a parameter, and the
+ * value stops at the next `</｜DSML｜` without consuming it.
+ */
 const PARAMETER = new RegExp(
-  `${OPEN}parameter\\s+name="([^"]+)"(?:\\s+string="(true|false)")?\\s*>([\\s\\S]*?)${CLOSE}parameter\\s*>`,
+  `</?${BAR}DSML${BAR}\\s*parameter\\s+name="([^"]+)"(?:\\s+string="(true|false)")?\\s*>([\\s\\S]*?)(?=</${BAR}DSML${BAR})`,
   "gu"
 );
 
