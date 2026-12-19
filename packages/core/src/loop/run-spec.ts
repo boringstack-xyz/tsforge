@@ -84,11 +84,63 @@ export async function runSpec(
     });
 
     if (!verified.passed) {
-      return { status: SPEC_STATUS.blocked, results };
+      const repaired = await repairVerify(spec, cwd, provider, {
+        parse,
+        onEvent,
+        temperature,
+        enableThinking,
+        thinkingTokenBudget,
+        suppressReview,
+      });
+
+      results.push(repaired);
+
+      if (repaired.status !== RUN_STATUS.done) {
+        return { status: SPEC_STATUS.blocked, results };
+      }
     }
   }
 
   report({ kind: "done", task: spec.id, message: `spec "${spec.id}": done` });
 
   return { status: SPEC_STATUS.done, results };
+}
+
+/** Task id of the repair pass, so its events and result are recognisable. */
+export const VERIFY_REPAIR_TASK = "verify-repair";
+
+/**
+ * One repair pass when every task is green but the whole-spec `verify` is red.
+ *
+ * The two can disagree: a task's `accept` runs what the spec author listed,
+ * `verify` runs everything — including test files the model itself added
+ * beside the sources it wrote. A failure there was never shown to the model,
+ * and the spec used to be blocked on it outright. Here the model gets the
+ * failing `verify` as an ordinary gate, over the union of the tasks' editable
+ * and read-only files, and the spec is done when that gate is green.
+ */
+async function repairVerify(
+  spec: ISpec,
+  cwd: string,
+  provider: IProvider,
+  opts: Parameters<typeof runTask>[3]
+): Promise<IRunResult> {
+  const files = [...new Set(spec.tasks.flatMap((t) => t.files))];
+  const context = [...new Set(spec.tasks.flatMap((t) => t.context ?? []))];
+
+  return runTask(
+    {
+      id: VERIFY_REPAIR_TASK,
+      accept: spec.verify,
+      files,
+      ...(context.length > 0 ? { context } : {}),
+      intent:
+        "Every task passed its own check, but the whole-spec check still " +
+        "fails. Fix what it reports — it also runs tests you added yourself. " +
+        "Do not change the behaviour the tasks already established.",
+    },
+    cwd,
+    provider,
+    opts
+  );
 }

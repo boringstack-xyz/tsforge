@@ -107,3 +107,43 @@ test("suppressReview keeps the post-green review from running for any task", asy
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+// Seen live: a task's own check ran one test file, the model had also written
+// sibling tests, and two of THOSE failed. The task went green, the whole-spec
+// check (`bun test`, every file) went red, and the run was blocked — with the
+// model never shown the failures or given a turn to fix them.
+test("a red whole-spec verify gets a repair pass before the spec is blocked", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "tsforge-spec-"));
+
+  try {
+    const spec: ISpec = {
+      id: "s",
+      title: "t",
+      verify: "test -f verified.txt",
+      tasks: [{ id: "1", accept: "test -f 1.txt", files: [] }],
+    };
+    const tasksSeen: string[] = [];
+    const r = await runSpec(
+      spec,
+      dir,
+      scripted([
+        runStep("touch 1.txt"),
+        STOP,
+        // The repair pass: the model is shown the failing verify and fixes it.
+        runStep("touch verified.txt"),
+        STOP,
+      ]),
+      {
+        onEvent: (event) => {
+          tasksSeen.push(event.task);
+        },
+      }
+    );
+
+    expect(r.status).toBe("done");
+    expect(tasksSeen).toContain("verify-repair");
+    expect(r.results.map((x) => x.task)).toEqual(["1", "verify-repair"]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
