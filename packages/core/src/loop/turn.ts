@@ -173,6 +173,7 @@ import {
   type MetaBaseline,
 } from "../meta-rules";
 import { runWriteGuard } from "./write-guard";
+import { SessionSnapshotStore } from "../files/hashline";
 import { ExternalPackDriftError } from "../rule-packs/drift-error";
 import { upsertGateFeedback } from "./context-hygiene";
 import { sitePluginTools, type ISiteToolSchema } from "../site-plugins";
@@ -619,6 +620,10 @@ export interface ILoopCtxTool {
   /** Chatwoot / Twenty capabilities = consent; their write handlers hard-check them. */
   chatwoot?: boolean;
   twenty?: boolean;
+  /** Hashline snapshots of files as the model last saw them — one store for the
+   *  whole session, shared BY REFERENCE with every tool context (see
+   *  `toolContextFor`). */
+  snapshotStore?: SessionSnapshotStore;
   /** Files the agent created/edited this session (cwd-relative, forward slashes).
    *  Accumulated by `runToolCalls`; change-scoped meta-rules (test-sibling-required)
    *  enforce on this set, so they cover what the agent wrote regardless of git.
@@ -924,6 +929,11 @@ function recordTouched(ctx: ILoopCtx, files: readonly string[]): void {
  *  spread BY REFERENCE, so `create` sees files the model authored in PRIOR turns
  *  (recordTouched mutates this same Set post-write). */
 function toolContextFor(ctx: ILoopCtx, report: Reporter): IToolContext {
+  // The context below is rebuilt for every call, so anything a tool creates ON
+  // it dies with the call. The snapshot store must not: `edit_lines` recovers a
+  // stale hash from the snapshot an EARLIER `read` recorded.
+  ctx.tool.snapshotStore ??= new SessionSnapshotStore();
+
   return {
     cwd: ctx.cwd,
     files: ctx.task.files,

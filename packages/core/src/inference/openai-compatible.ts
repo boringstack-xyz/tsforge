@@ -1,13 +1,14 @@
 import type {
+  EditTools,
   IChatMessage,
   ICompleteOptions,
   IModelResponse,
   IProvider,
   IOpenAICompatibleConfig,
 } from "./inference.types";
-import { ModelRequestError } from "./inference.types";
+import { ModelRequestError, isRetryableStreamDrop } from "./inference.types";
 import { PROVIDER_LIMITS } from "./inference.constants";
-import { fetchWithRetry } from "./transport";
+import { fetchWithRetry, isTransientNetworkError } from "./transport";
 import { parseResponse } from "./wire";
 import { streamResponse } from "./stream";
 import {
@@ -31,6 +32,13 @@ function finiteNonNegative(
     : fallback;
 }
 
+/** Final statuses that mean "this endpoint is down", not "this request is
+ *  wrong": worth trying the next endpoint for. */
+const FAILOVER_HTTP: ReadonlySet<number> = new Set([502, 503, 529]);
+
+/** Extra attempts for a stream that died before saying anything. */
+const STREAM_DROP_RETRIES = 2;
+
 /**
  * Talks to any OpenAI-compatible `/chat/completions` endpoint — which Ollama,
  * vLLM, and llama.cpp all expose for a local Qwen3.6. Supports streaming: pass
@@ -46,6 +54,9 @@ export class OpenAICompatibleProvider implements IProvider {
    *  history is rejected. So for DeepSeek we LATCH the session's first thinking
    *  mode and reuse it for every later turn (never flip). Other providers keep
    *  per-turn control. `pinned` records whether the latch has been set. */
+  /** Index into `[baseUrl, ...fallbackBaseUrls]` of the endpoint that last
+   *  answered — tried first on the next request. */
+  private endpoint = 0;
   private thinkingPinned = false;
   private pinnedThinking: boolean | undefined;
 
@@ -80,6 +91,7 @@ export class OpenAICompatibleProvider implements IProvider {
    *  its next request — no restart. */
   reconfigure(cfg: IOpenAICompatibleConfig): void {
     this.cfg = cfg;
+    this.endpoint = 0;
     // What one endpoint refuses says nothing about the next one.
     this.unsupported.clear();
     // …and neither does its thinking latch: a /model switch from DeepSeek used
@@ -96,6 +108,11 @@ export class OpenAICompatibleProvider implements IProvider {
   /** The active model's ordinary-turn thinking setting (undefined = none). */
   get thinking(): boolean | undefined {
     return this.cfg.thinking;
+  }
+
+  /** The active model's edit-tool setting (undefined = both). */
+  get editTools(): EditTools | undefined {
+    return this.cfg.editTools;
   }
 
   /** The current config — read by the CLI for the model/endpoint status line. */
@@ -128,7 +145,7 @@ export class OpenAICompatibleProvider implements IProvider {
     const known = this.withoutKnownUnsupported(counted);
 
     try {
-      return await this.send(messages, known);
+      return await this.sendRidingOutDrops(messages, known);
     } catch (err) {
       // An endpoint that rejects ONE optional field would otherwise fail every
       // call for the life of the process. vLLM's V2 model runner does exactly
@@ -145,6 +162,35 @@ export class OpenAICompatibleProvider implements IProvider {
       this.unsupported.add(offending);
 
       return await this.send(messages, this.withoutKnownUnsupported(known));
+    }
+  }
+
+  /**
+   * `send`, again, when the stream died having produced nothing worth keeping.
+   *
+   * The connect retry covers failures BEFORE the body is read. This covers the
+   * ones just after: a socket reset a second into the stream used to end the
+   * turn although the model had not said anything yet. Retried only when the
+   * partial is disposable (see {@link isDisposablePartial}) — real content or
+   * a tool call goes to the caller, which salvages it — and never for a
+   * timeout or the caller's own abort, which the loop handles itself.
+   */
+  private async sendRidingOutDrops(
+    messages: IChatMessage[],
+    opts: ICompleteOptions
+  ): Promise<IModelResponse> {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.send(messages, opts);
+      } catch (err) {
+        if (
+          attempt >= STREAM_DROP_RETRIES ||
+          opts.signal?.aborted === true ||
+          !isRetryableStreamDrop(err)
+        ) {
+          throw err;
+        }
+      }
     }
   }
 
@@ -168,6 +214,87 @@ export class OpenAICompatibleProvider implements IProvider {
     return next;
   }
 
+  /**
+   * POST to the endpoint that last answered, failing over through
+   * `fallbackBaseUrls` when it cannot be reached. With no fallbacks this is
+   * exactly one `fetchWithRetry` on `baseUrl`, as before.
+   *
+   * Each endpoint first gets only the QUICK retry budget: a long
+   * `connectRetryMs` (set so an unattended build rides out a server restart)
+   * would otherwise be spent in full on a dead box before the live one was
+   * tried. If every endpoint is down, the long budget is then spent waiting
+   * for the current one to come back.
+   */
+  private async fetchFromAnyEndpoint(
+    doFetch: typeof fetch,
+    headers: Record<string, string>,
+    body: string,
+    signal: AbortSignal | undefined
+  ): Promise<Response> {
+    const urls = [this.cfg.baseUrl, ...(this.cfg.fallbackBaseUrls ?? [])];
+    // Guard the timing knobs the same way request.ts guards its numeric params:
+    // a NaN/Infinity/negative value reaches AbortSignal.timeout() downstream and
+    // throws a RangeError, killing the request. Fall back to the default instead.
+    const timeoutMs = finiteNonNegative(
+      this.cfg.timeoutMs,
+      PROVIDER_LIMITS.requestTimeoutMs
+    );
+    const budget = finiteNonNegative(
+      this.cfg.connectRetryMs,
+      PROVIDER_LIMITS.connectRetryMs
+    );
+    const post = async (index: number, retryMs: number): Promise<Response> =>
+      fetchWithRetry(
+        doFetch,
+        chatCompletionsUrl(urls[index] ?? this.cfg.baseUrl),
+        headers,
+        body,
+        timeoutMs,
+        signal,
+        retryMs
+      );
+
+    if (urls.length === 1) {
+      return post(0, budget);
+    }
+
+    const quick = Math.min(budget, PROVIDER_LIMITS.connectRetryMs);
+    let firstError: unknown;
+    let firstDown: Response | undefined;
+
+    for (let k = 0; k < urls.length; k += 1) {
+      const index = (this.endpoint + k) % urls.length;
+
+      try {
+        const res = await post(index, quick);
+
+        if (!FAILOVER_HTTP.has(res.status)) {
+          this.endpoint = index;
+
+          return res;
+        }
+
+        firstDown ??= res;
+      } catch (err) {
+        if (signal?.aborted === true || !isTransientNetworkError(err)) {
+          throw err;
+        }
+
+        firstError ??= err;
+      }
+    }
+
+    if (budget > quick) {
+      return post(this.endpoint, budget);
+    }
+
+    if (firstDown !== undefined) {
+      return firstDown;
+    }
+
+    throw firstError;
+  }
+
   private async send(
     messages: IChatMessage[],
     opts: ICompleteOptions
@@ -184,17 +311,11 @@ export class OpenAICompatibleProvider implements IProvider {
     // connect happens before any stream starts, so retrying is safe for both
     // streaming and non-streaming. Essential for a long-running CLI; also stops
     // a network hiccup from wrecking an eval run.
-    const res = await fetchWithRetry(
+    const res = await this.fetchFromAnyEndpoint(
       doFetch,
-      chatCompletionsUrl(this.cfg.baseUrl),
       headers,
       body,
-      // Guard the timing knobs the same way request.ts guards its numeric params:
-      // a NaN/Infinity/negative value reaches AbortSignal.timeout() downstream and
-      // throws a RangeError, killing the request. Fall back to the default instead.
-      finiteNonNegative(this.cfg.timeoutMs, PROVIDER_LIMITS.requestTimeoutMs),
-      effectiveOpts.signal,
-      finiteNonNegative(this.cfg.connectRetryMs, PROVIDER_LIMITS.connectRetryMs)
+      effectiveOpts.signal
     );
 
     if (!res.ok) {

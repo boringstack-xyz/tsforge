@@ -124,6 +124,14 @@ export function handleFocusKey(
     return handleCycleSurface(deps);
   }
 
+  if (action === "screen.repaint") {
+    // Forget what we believe is on screen and write every row again.
+    deps.invalidate();
+    deps.paint();
+
+    return "handled";
+  }
+
   if (action === "pane.unfocus" || seq === "\x1b") {
     return handleUnfocus(deps);
   }

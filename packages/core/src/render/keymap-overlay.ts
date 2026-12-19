@@ -12,6 +12,7 @@ const ACTION_LABELS: Readonly<Record<TuiPaneAction, string>> = {
   "pane.unfocus": "Return to prompt",
   "pane.moveUp": "Move selection up",
   "pane.moveDown": "Move selection down",
+  "screen.repaint": "Redraw the screen",
   "keymap.show": "Show keymap",
 };
 

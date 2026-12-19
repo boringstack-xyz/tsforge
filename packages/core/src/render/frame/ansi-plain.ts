@@ -127,8 +127,20 @@ const HOLD_PREFIX = new RegExp(
  *  longer than this at the tail cannot be a hold. Bounds the tail slice. */
 const MAX_HOLD_PREFIX = 24;
 
+/** Any escape sequence cut off by the chunk boundary: a CSI still waiting for
+ *  its final byte (`ESC [ 13 ; 2`), or `ESC O` waiting for its key. Without
+ *  this only MOUSE reports were reassembled, and every other split key (a
+ *  Kitty-protocol Shift+Enter, a modified arrow) had its tail typed into the
+ *  prompt. */
+const SEQUENCE_PREFIX = new RegExp(`^${ESC}(?:\\[[0-?]*[ -/]*|O)$`, "u");
+
+/** A held CSI that has parameters but never got its final byte. */
+const HALF_CSI = new RegExp(`^${ESC}\\[[0-?]+[ -/]*$`, "u");
+
 function isMouseHold(rest: string): boolean {
-  return rest.length > 0 && HOLD_PREFIX.test(rest);
+  return (
+    rest.length > 0 && (HOLD_PREFIX.test(rest) || SEQUENCE_PREFIX.test(rest))
+  );
 }
 
 /**
@@ -242,6 +254,12 @@ export function createMouseCsiFilter(): IMouseCsiFilter {
 
       if (held === ESC) {
         return { reports: [], cleaned: ESC, holding: false };
+      }
+
+      // Parameters but no final byte: the rest of the sequence was lost. It is
+      // not a key the user pressed, so it must not be typed either.
+      if (HALF_CSI.test(held)) {
+        return empty();
       }
 
       if (held.startsWith(ESC) && !held.includes("<")) {

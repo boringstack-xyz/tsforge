@@ -2,8 +2,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { mkdir, readFile, writeFile, chmod } from "node:fs/promises";
 import { isRecord } from "./lib/guards";
-import { PROVIDER_DEFAULTS } from "./inference/inference.constants";
+import {
+  EDIT_TOOLS_VALUES,
+  PROVIDER_DEFAULTS,
+} from "./inference/inference.constants";
 import type {
+  EditTools,
   IReasoningProfile,
   ReasoningStyle,
 } from "./inference/inference.types";
@@ -60,6 +64,10 @@ export interface IModelEntry {
    *  thinking toggle, one that plans worse with it, or a slow local box where
    *  the wait is not worth it. Omitted = on. */
   planThinking?: boolean;
+  /** Which in-place edit tool this model is offered: `"replace"` (find and
+   *  replace only), `"lines"` (line-addressed `edit_lines` only) or `"both"`.
+   *  Omitted = both. Pick `"replace"` for a model that mis-addresses lines. */
+  editTools?: EditTools;
   /** Per-response token cap override. */
   maxTokens?: number;
   /** How this endpoint expresses reasoning on the wire. Either a preset NAME
@@ -89,6 +97,12 @@ export interface IModelEntry {
   /** Arbitrary request headers (e.g. a non-Bearer auth scheme); `${VAR}` values
    *  are interpolated from the environment. */
   extraHeaders?: Record<string, string>;
+  /** Other base URLs serving the SAME model with the same key and settings —
+   *  a second inference box. When `baseUrl` cannot be reached (connection
+   *  refused, or a 502/503/529 that outlasts the quick retry) the request goes
+   *  to the next one, and the endpoint that answered is tried first from then
+   *  on. A request the server rejects (4xx) never fails over. */
+  fallbackBaseUrls?: string[];
   /** For an `imageGen` capability entry: which wire shape the endpoint speaks.
    *  `chat-modalities` (default) posts `/chat/completions` with
    *  `modalities:["image","text"]` (OpenRouter-style); `images-generations`
@@ -220,6 +234,44 @@ function assertNumericFields(name: string, entry: unknown): void {
         `models.json: model "${name}" field ${field} must be a positive integer`
       );
     }
+  }
+}
+
+/** A bare string here (the natural mistake) would otherwise be ignored and the
+ *  second box never used — found out only when the first one goes down. */
+function assertFallbackBaseUrls(name: string, entry: unknown): void {
+  if (!isRecord(entry) || entry.fallbackBaseUrls === undefined) {
+    return;
+  }
+
+  const urls: unknown = entry.fallbackBaseUrls;
+
+  if (
+    !Array.isArray(urls) ||
+    urls.some((u) => typeof u !== "string" || u.length === 0)
+  ) {
+    throw new Error(
+      `models.json: model "${name}" field fallbackBaseUrls must be a list of URLs`
+    );
+  }
+}
+
+/** A misspelt `editTools` would otherwise be ignored and the model would keep
+ *  getting both tools — the opposite of what the entry asked for. */
+function assertEditTools(name: string, entry: unknown): void {
+  if (!isRecord(entry) || entry.editTools === undefined) {
+    return;
+  }
+
+  const allowed: readonly string[] = EDIT_TOOLS_VALUES;
+
+  if (
+    typeof entry.editTools !== "string" ||
+    !allowed.includes(entry.editTools)
+  ) {
+    throw new Error(
+      `models.json: model "${name}" field editTools must be one of ${EDIT_TOOLS_VALUES.join(", ")}`
+    );
   }
 }
 
@@ -567,6 +619,8 @@ export function parseModelsConfig(raw: unknown): IModelsConfig {
 
     assertNumericFields(name, entry);
     assertBooleanFields(name, entry);
+    assertEditTools(name, entry);
+    assertFallbackBaseUrls(name, entry);
     assertKeyFields(name, entry);
     assertBaseUrl(name, entry);
     assertImageApi(name, entry);

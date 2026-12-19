@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { basename, join, relative, isAbsolute } from "node:path";
+import type { SessionSnapshotStore } from "../files/hashline";
+import { computeFileHash } from "../files/hashline-format";
 import type { TsService, ITsDiagnostic } from "../lsp";
 import type { FileLinter, IFileLintProblem } from "../gate";
 import { formatFile } from "../gate";
@@ -365,7 +367,31 @@ export function reformatEcho(
     return "";
   }
 
-  return `\n\nℹ ${file} auto-formatted — re-read or use fuzzy anchors before next edit.`;
+  // The hash an edit tool just returned was computed BEFORE this format, so it
+  // no longer names what is on disk. Say the one that does.
+  return `\n\nℹ ${file} auto-formatted (now #${computeFileHash(current)}) — re-read or use fuzzy anchors before next edit.`;
+}
+
+/**
+ * Make the on-disk content the snapshot store's head for `file`, after the
+ * guard formatted it. Without this the store's newest version is the model's
+ * pre-format text, so the hash in the reformat note would not validate. Only
+ * files the store already tracks: a write guard is not a read.
+ */
+export function resyncSnapshot(
+  store: SessionSnapshotStore,
+  cwd: string,
+  file: string
+): void {
+  if (store.head(file) === null) {
+    return;
+  }
+
+  const current = safeRead(join(cwd, file));
+
+  if (current.length > 0) {
+    store.record(file, current);
+  }
 }
 
 /** A meta-rule context scoped to ONE just-written file, so the per-write rules
@@ -486,6 +512,10 @@ export async function runWriteGuard(
 
       guard = "";
     }
+  }
+
+  if (ctx.tool.snapshotStore !== undefined) {
+    resyncSnapshot(ctx.tool.snapshotStore, ctx.cwd, path);
   }
 
   return `${guard}${perWriteMetaFeedback(ctx, path)}`;

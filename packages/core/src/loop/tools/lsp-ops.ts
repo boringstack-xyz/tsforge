@@ -4,6 +4,7 @@ import type { ITsLocation } from "../../lsp/lsp.types";
 import { runArgvCommand } from "../../lib/fs";
 import { allowedRoots, writable } from "../../lib/scope";
 import { LOOP_LIMITS } from "../loop.constants";
+import { shapeSearchOutput } from "./search-shape";
 import {
   str,
   reject,
@@ -32,6 +33,7 @@ export async function doSearch(
   const argv = [
     "rg",
     "--line-number",
+    "--column",
     "--no-heading",
     "--color",
     "never",
@@ -47,8 +49,11 @@ export async function doSearch(
   );
   // rg exits 1 when there are simply no matches (not an error); 2 = real error,
   // 127 = rg absent. Surface stderr only on a real failure, not on "no matches".
-  const body = res.exitCode > 1 ? `${res.stdout}${res.stderr}` : res.stdout;
-  const out = body.slice(0, LOOP_LIMITS.maxToolOutputChars);
+  // A real failure has no match lines to shape: pass its text through, cut.
+  const out =
+    res.exitCode > 1
+      ? `${res.stdout}${res.stderr}`.slice(0, LOOP_LIMITS.maxToolOutputChars)
+      : shapeSearchOutput(res.stdout, ctx.cwd, LOOP_LIMITS.maxToolOutputChars);
 
   ctx.report({
     kind: "tool",

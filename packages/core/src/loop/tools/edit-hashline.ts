@@ -3,6 +3,8 @@ import {
   applyHashlineEdit,
   parseHashlineEdit,
   SessionSnapshotStore,
+  staleAnchorView,
+  type IEditOp,
 } from "../../files/hashline";
 import { extractHash } from "../../files/hashline-format";
 import { syntaxErrorCount } from "../../files/syntax-check";
@@ -161,10 +163,56 @@ export async function doHashlineEdit(
 
   const feedbackText =
     result.suggestions?.[0] ?? result.reason ?? "unknown error";
+  const current = await currentAnchorView(
+    snapshotStore,
+    ctx.cwd,
+    edit.file,
+    result.reason,
+    parsed.ops
+  );
 
   return reject(
     ctx,
     `edit_lines:${result.reason ?? "error"}`,
-    `edit_lines ${edit.file} REJECTED: ${feedbackText}`
+    `edit_lines ${edit.file} REJECTED: ${feedbackText}${current}`
+  );
+}
+
+const STALE_REASONS: ReadonlySet<string> = new Set([
+  "stale-anchor",
+  "stale-anchor-conflict",
+  "no-anchor",
+]);
+
+/**
+ * For a rejection caused by a wrong or missing hash: the file's current rows
+ * around the lines the edit addressed, under its live hash — and that content
+ * recorded as a snapshot, so the hash shown is one the store will accept.
+ * "" for any other rejection, or when the file cannot be read.
+ */
+async function currentAnchorView(
+  store: SessionSnapshotStore,
+  cwd: string,
+  file: string,
+  reason: string | undefined,
+  ops: readonly IEditOp[]
+): Promise<string> {
+  if (reason === undefined || !STALE_REASONS.has(reason) || ops.length === 0) {
+    return "";
+  }
+
+  const handle = Bun.file(join(cwd, file));
+
+  if (!(await handle.exists())) {
+    return "";
+  }
+
+  const content = await handle.text();
+
+  store.record(file, content);
+
+  return (
+    "\n\nThe lines you addressed, as they are NOW (resend the edit with this " +
+    `hash and these line numbers — no need to read the file again):\n${staleAnchorView(file, content, ops)}`
   );
 }

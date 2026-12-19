@@ -390,3 +390,102 @@ test("parseProjectRules: handles invalid JSON", () => {
 
   expect(rules.length).toBe(0);
 });
+
+test("an applied interrupt arms the repeat policy: a once-rule does not refire", () => {
+  const manager = new TtsrManager();
+
+  manager.addRule({
+    name: "once-rule",
+    condition: [/bad/],
+    scope: "tool-args",
+    guidance: "Fix this.",
+    repeatMode: "once",
+  });
+
+  expect(manager.checkDelta("bad", { source: "tool-args" })).not.toBeNull();
+
+  manager.recordInterrupt("once-rule");
+  manager.incrementTurnCount();
+  manager.resetBuffer();
+
+  expect(manager.checkDelta("bad", { source: "tool-args" })).toBeNull();
+});
+
+test("an applied interrupt arms the cooldown: the rule refires only after repeatGap calls", () => {
+  const manager = new TtsrManager();
+
+  manager.addRule({
+    name: "cool-rule",
+    condition: [/bad/],
+    scope: "tool-args",
+    guidance: "Fix this.",
+    repeatMode: "cooldown",
+    repeatGap: 2,
+  });
+
+  expect(manager.checkDelta("bad", { source: "tool-args" })).not.toBeNull();
+
+  manager.recordInterrupt("cool-rule");
+  manager.incrementTurnCount();
+  manager.resetBuffer();
+
+  expect(manager.checkDelta("bad", { source: "tool-args" })).toBeNull();
+
+  manager.incrementTurnCount();
+  manager.resetBuffer();
+
+  expect(manager.checkDelta("bad", { source: "tool-args" })).not.toBeNull();
+});
+
+test("a remind-mode rule does not interrupt: it queues its guidance once", () => {
+  const manager = new TtsrManager();
+
+  manager.addRule({
+    name: "soft",
+    condition: [/TODO/],
+    scope: "tool-args",
+    guidance: "No TODOs.",
+    repeatMode: "cooldown",
+    repeatGap: 3,
+    interrupt: "remind",
+  });
+  manager.addRule({
+    name: "hard",
+    condition: [/eslint-disable/],
+    scope: "tool-args",
+    guidance: "Never.",
+    repeatMode: "once",
+  });
+
+  // Matches, but the stream is not told to stop.
+  expect(manager.checkDelta("// TODO one", { source: "tool-args" })).toBeNull();
+  // Still matching in the same stream: not queued a second time.
+  expect(
+    manager.checkDelta(" // TODO two", { source: "tool-args" })
+  ).toBeNull();
+  // An abort rule in the same stream still interrupts.
+  expect(
+    manager.checkDelta(" // eslint-disable", { source: "tool-args" })?.name
+  ).toBe("hard");
+
+  expect(manager.takeReminders().map((r) => r.name)).toEqual(["soft"]);
+  // Drained.
+  expect(manager.takeReminders()).toEqual([]);
+});
+
+test("parseProjectRules reads interrupt: remind, and defaults to abort", () => {
+  const rules = parseProjectRules(
+    JSON.stringify([
+      {
+        name: "a",
+        condition: ["x"],
+        guidance: "g",
+        interrupt: "remind",
+      },
+      { name: "b", condition: ["y"], guidance: "g", interrupt: "bogus" },
+    ])
+  );
+
+  expect(rules[0]?.interrupt).toBe("remind");
+  expect(rules[1]?.interrupt).toBeUndefined();
+});

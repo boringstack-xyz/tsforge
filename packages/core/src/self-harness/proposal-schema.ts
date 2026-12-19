@@ -29,6 +29,7 @@ const TTSR_RULE = {
     guidance: { type: "string" },
     repeatMode: { type: "string", enum: ["once", "cooldown"] },
     repeatGap: { type: "integer" },
+    interrupt: { type: "string", enum: ["abort", "remind"] },
   },
   required: ["name", "condition", "scope", "guidance", "repeatMode"],
 } as const;

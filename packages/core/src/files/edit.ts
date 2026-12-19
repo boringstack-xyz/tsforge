@@ -95,31 +95,62 @@ function applyOneReplacement(
     return { ok: false, reason: EDIT_FAIL_REASON.notFound };
   }
 
-  const matches = content.split(replacement.oldString).length - 1;
+  const direct = matchReplacement(
+    content,
+    replacement.oldString,
+    replacement.newString
+  );
+
+  if (direct.ok || direct.reason !== EDIT_FAIL_REASON.notFound) {
+    return direct;
+  }
+
+  // Last resort: the model pasted `read` output, line numbers and all.
+  const oldBare = stripEchoedLineNumbers(replacement.oldString);
+
+  if (oldBare === null) {
+    return direct;
+  }
+
+  const bare = matchReplacement(
+    content,
+    oldBare,
+    stripEchoedLineNumbers(replacement.newString) ?? replacement.newString
+  );
+
+  return bare.ok ? bare : direct;
+}
+
+type MatchResult =
+  | { ok: true; content: string }
+  | {
+      ok: false;
+      reason:
+        typeof EDIT_FAIL_REASON.notFound | typeof EDIT_FAIL_REASON.ambiguous;
+      matches?: number;
+    };
+
+/** Replace `oldString` where it occurs exactly once: verbatim first, then by
+ *  the whitespace-tolerant line match. Never guesses between several places. */
+function matchReplacement(
+  content: string,
+  oldString: string,
+  newString: string
+): MatchResult {
+  const matches = content.split(oldString).length - 1;
 
   if (matches === 1) {
-    return {
-      ok: true,
-      content: content.split(replacement.oldString).join(replacement.newString),
-    };
+    return { ok: true, content: content.split(oldString).join(newString) };
   }
 
   if (matches > 1) {
-    return {
-      ok: false,
-      reason: EDIT_FAIL_REASON.ambiguous,
-      matches,
-    };
+    return { ok: false, reason: EDIT_FAIL_REASON.ambiguous, matches };
   }
 
   // Exact match failed — try an indentation-tolerant LINE match (the common
   // LLM miss: right code, slightly-off leading whitespace). Applies ONLY on a
   // unique window; never guesses. The gate re-validates as a backstop.
-  const fuzzy = fuzzyLineReplace(
-    content,
-    replacement.oldString,
-    replacement.newString
-  );
+  const fuzzy = fuzzyLineReplace(content, oldString, newString);
 
   if (fuzzy.matches === 1) {
     return { ok: true, content: fuzzy.text };
@@ -134,6 +165,41 @@ function applyOneReplacement(
   }
 
   return { ok: false, reason: EDIT_FAIL_REASON.notFound };
+}
+
+/** A `read`-style line-number prefix: `12:` or `12|`, optionally indented. */
+const LINE_NUMBER_PREFIX = /^\s*(\d+)[:|]/;
+
+/**
+ * `text` with its `N:` line-number prefixes removed — the way `read` prints a
+ * file — or null when it does not carry them. Every line must have one and the
+ * numbers must count up by exactly one, so text that merely starts with a
+ * number (`200: "ok"`) is left alone. A trailing newline is kept.
+ */
+export function stripEchoedLineNumbers(text: string): string | null {
+  const trailing = text.endsWith("\n");
+  const lines = (trailing ? text.slice(0, -1) : text).split("\n");
+  const out: string[] = [];
+  let expected: number | null = null;
+
+  for (const line of lines) {
+    const m = LINE_NUMBER_PREFIX.exec(line);
+
+    if (m === null) {
+      return null;
+    }
+
+    const n = Number(m[1]);
+
+    if (expected !== null && n !== expected) {
+      return null;
+    }
+
+    expected = n + 1;
+    out.push(line.slice(m[0].length));
+  }
+
+  return `${out.join("\n")}${trailing ? "\n" : ""}`;
 }
 
 /**

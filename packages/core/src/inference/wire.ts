@@ -4,6 +4,7 @@ import type {
   IToolCall,
   ITokenUsage,
 } from "./inference.types";
+import { healArgsJson } from "./heal-args";
 import { ModelRequestError } from "./inference.types";
 import { repairArgKeyBleed, salvageArgKeyCalls } from "./arg-key-format";
 import { isArray, isRecord } from "../lib/guards";
@@ -523,13 +524,26 @@ export function parseArgsOrNull(raw?: unknown): Record<string, unknown> | null {
     return {};
   }
 
+  return parseRecord(raw) ?? parseHealed(raw);
+}
+
+function parseRecord(text: string): Record<string, unknown> | null {
   try {
-    const value: unknown = JSON.parse(raw);
+    const value: unknown = JSON.parse(text);
 
     return isRecord(value) ? value : null;
   } catch {
     return null;
   }
+}
+
+/** A second attempt on arguments that are complete but not valid JSON (raw
+ *  newlines inside a string, a stray closing brace). Null — the truncation
+ *  signal — whenever the value never closes. See heal-args.ts. */
+function parseHealed(raw: string): Record<string, unknown> | null {
+  const healed = healArgsJson(raw);
+
+  return healed === null || healed === raw ? null : parseRecord(healed);
 }
 
 /** First of the candidates that is a string (vLLM uses `reasoning`; others

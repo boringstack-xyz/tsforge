@@ -184,3 +184,20 @@ describe("handleMouseKey", () => {
     expect(wheels[1]).toEqual({ delta: -1, col: 80 });
   });
 });
+
+describe("screen.repaint", () => {
+  test("Ctrl+L drops the differential cache and paints the whole frame", () => {
+    const d = deps();
+    let invalidated = 0;
+    const withInvalidate = {
+      ...d,
+      invalidate: () => {
+        invalidated += 1;
+      },
+    };
+
+    expect(handleFocusKey("\x0c", withInvalidate)).toBe("handled");
+    expect(invalidated).toBe(1);
+    expect(d.paints.length).toBe(1);
+  });
+});

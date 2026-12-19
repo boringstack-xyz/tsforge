@@ -17,6 +17,7 @@ bun run arch:build                            # regenerate ARCHITECTURE.md (the 
 bun run arch:check                            # fail if ARCHITECTURE.md has drifted
 bun run eval:sweep                            # A/B feature sweep (see tsforge.dev/eval/ab-testing/)
 bun run eval:benchmark                        # compare edit mechanisms across runs
+bun run eval:edit-bench                       # controlled edit-tool benchmark: planted one-line bugs, per editTools mode
 ./scripts/audit-repo-settings.sh             # diff GitHub repo settings vs .github/desired-repo-settings.json
 ./scripts/release.sh patch                   # bump, tag, push → npm + GitHub Release (see .claude/skills/release/tsforge-release/)
 ```

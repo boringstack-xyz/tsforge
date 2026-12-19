@@ -1,6 +1,8 @@
 import type { IPaneInput } from "./frame.types";
 import type { IStatusInfo } from "../render.types";
 import {
+  AUTOWRAP_OFF,
+  AUTOWRAP_ON,
   BEGIN_SYNC,
   CLEAR_SCREEN,
   CURSOR_STEADY_BLOCK,
@@ -205,6 +207,7 @@ export class PaneScreen {
     // terminal's native blink cannot survive frames repositioning the cursor.
     this.out.write(
       ENTER_ALT +
+        AUTOWRAP_OFF +
         ENABLE_MOUSE +
         CURSOR_COLOR_GREEN +
         CURSOR_STEADY_BLOCK +
@@ -248,7 +251,8 @@ export class PaneScreen {
     }
 
     this.out.write(
-      DISABLE_MOUSE +
+      AUTOWRAP_ON +
+        DISABLE_MOUSE +
         CURSOR_COLOR_DEFAULT +
         CURSOR_SHAPE_DEFAULT +
         SHOW_CURSOR +

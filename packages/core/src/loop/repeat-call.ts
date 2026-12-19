@@ -1,4 +1,5 @@
 import type { IToolCall } from "../inference";
+import { isArray, isRecord } from "../lib/guards";
 
 /**
  * Telling a model it is repeating itself.
@@ -27,9 +28,31 @@ export interface IRepeatEntry {
 
 export type RepeatLog = Map<string, IRepeatEntry>;
 
-/** One call as a comparable string (name and arguments; ids differ per turn). */
+/** A value with every object's keys in sorted order, so two spellings of the
+ *  same arguments serialise identically. Array order is meaning; it is kept. */
+function canonical(value: unknown): unknown {
+  if (isArray(value)) {
+    return value.map(canonical);
+  }
+
+  if (!isRecord(value)) {
+    return value;
+  }
+
+  const sorted: Record<string, unknown> = {};
+
+  for (const key of Object.keys(value).sort()) {
+    sorted[key] = canonical(value[key]);
+  }
+
+  return sorted;
+}
+
+/** One call as a comparable string (name and arguments; ids differ per turn).
+ *  Key order is not part of a call: a model that reorders its arguments is
+ *  still making the same call. */
 export function callFingerprint(call: IToolCall): string {
-  return JSON.stringify([call.name, call.arguments]);
+  return JSON.stringify([call.name, canonical(call.arguments)]);
 }
 
 /**

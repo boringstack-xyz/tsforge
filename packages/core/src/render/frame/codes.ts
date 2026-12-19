@@ -19,6 +19,15 @@ export const ENABLE_MOUSE = `${ESC}[?1000h${ESC}[?1006h`;
 /** Disable SGR mouse reporting. */
 export const DISABLE_MOUSE = `${ESC}[?1006l${ESC}[?1000l`;
 
+/**
+ * Autowrap (DECAWM) off / on. Off while the pane UI owns the screen: every row
+ * is placed with an absolute cursor move, so a wrap is never wanted — and a row
+ * the terminal measures wider than we did is clipped instead of spilling onto
+ * the row below.
+ */
+export const AUTOWRAP_OFF = `${ESC}[?7l`;
+export const AUTOWRAP_ON = `${ESC}[?7h`;
+
 /** Hide / show the cursor. */
 export const HIDE_CURSOR = `${ESC}[?25l`;
 export const SHOW_CURSOR = `${ESC}[?25h`;
@@ -44,6 +53,7 @@ export const CURSOR_COLOR_DEFAULT = `${ESC}]112\x07`;
  * exit hook so Node cannot drop the bytes. Safe to emit twice.
  */
 export const RESTORE_TERMINAL =
+  AUTOWRAP_ON +
   DISABLE_MOUSE +
   CURSOR_COLOR_DEFAULT +
   CURSOR_SHAPE_DEFAULT +

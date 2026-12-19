@@ -2,6 +2,7 @@ export {
   SYSTEM,
   CHAT_SYSTEM,
   COMPACT_SYSTEM,
+  COMPACT_UPDATE_SYSTEM,
   TDD_GUIDANCE,
   buildChatSystem,
   buildDriveToGreenSystem,
