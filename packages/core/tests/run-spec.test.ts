@@ -80,6 +80,7 @@ test("suppressReview keeps the post-green review from running for any task", asy
 
   try {
     const steps = [runStep("touch 1.txt"), STOP, runStep("touch 2.txt"), STOP];
+
     const reviewEvents = async (suppressReview?: boolean): Promise<number> => {
       await rm(join(dir, "1.txt"), { force: true });
       await rm(join(dir, "2.txt"), { force: true });
