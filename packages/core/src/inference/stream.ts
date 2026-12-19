@@ -5,6 +5,7 @@ import type {
   ITtsrWatcher,
   TokenChannel,
 } from "./inference.types";
+import { closesLeakedDsmlCalls } from "./dsml-format";
 import { ModelRequestError, StreamInterruptedError } from "./inference.types";
 import { repairArgKeyBleed } from "./arg-key-format";
 import { isArray, isRecord } from "../lib/guards";
@@ -103,6 +104,11 @@ export async function streamResponse(
 
   buffer += decoder.decode();
 
+  // Stopped because the turn was complete, not because the output degenerated.
+  if (acc.leakedCallsClosed === true) {
+    return assemble(acc, false);
+  }
+
   // Do not consume the trailing buffer after a degeneration OR a TTSR abort —
   // the abort decision was made; more tokens appended after it would land in
   // content the caller records.
@@ -159,6 +165,9 @@ interface IStreamAcc {
   usage?: ITokenUsage;
   ttsr?: ITtsrWatcher;
   ttsrFired: { readonly name: string; readonly guidance: string } | null;
+  /** The content just closed a leaked tool-call block: the turn is over, and
+   *  the stream is stopped there (see `closesLeakedDsmlCalls`). Not a fault. */
+  leakedCallsClosed?: boolean;
   /** Last non-empty finish_reason seen ("stop" | "length" | "tool_calls" | …). */
   finishReason?: string;
   /** The slot the last tool-call delta landed in — the anchor for inferring
@@ -177,6 +186,12 @@ function consumeContentDelta(
 ): boolean {
   acc.content += text;
   onToken(text, "content");
+
+  if (closesLeakedDsmlCalls(acc.content)) {
+    acc.leakedCallsClosed = true;
+
+    return true;
+  }
 
   if (acc.guard.observe(text, "content")) {
     return true;

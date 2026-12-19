@@ -3,7 +3,11 @@
  * the model did call a tool, so it should not lose the turn.
  */
 import { describe, expect, test } from "bun:test";
-import { salvageDsmlCalls } from "../src/inference/dsml-format";
+import {
+  closesLeakedDsmlCalls,
+  salvageDsmlCalls,
+} from "../src/inference/dsml-format";
+import { streamResponse } from "../src/inference/stream";
 import { salvageToolCalls } from "../src/inference/wire";
 
 const B = "\uff5c";
@@ -89,4 +93,53 @@ test("the response salvage picks DSML calls up", () => {
   expect(salvageToolCalls(READ)).toEqual([
     { name: "read", arguments: { file: "coupons.ts" } },
   ]);
+});
+
+describe("a leaked call block ends the turn", () => {
+  const delta = (text: string): string =>
+    `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n`;
+
+  function sse(chunks: string[]): Response {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const enc = new TextEncoder();
+
+        for (const c of chunks) {
+          controller.enqueue(enc.encode(c));
+        }
+
+        controller.close();
+      },
+    });
+
+    return new Response(stream, { status: 200 });
+  }
+
+  test("closesLeakedDsmlCalls sees the closing tag at the end of the text", () => {
+    expect(closesLeakedDsmlCalls(READ)).toBe(true);
+    expect(closesLeakedDsmlCalls(`${READ}\n`)).toBe(true);
+    expect(closesLeakedDsmlCalls(READ.slice(0, -8))).toBe(false);
+    expect(closesLeakedDsmlCalls("plain prose about DSML calls>")).toBe(false);
+  });
+
+  // Seen live: the server did not recognise the call, so it never stopped the
+  // model — which wrote the same block again and again until the repetition
+  // guard killed the run as "degenerated". Four of four `query` runs ended so.
+  test("the stream stops at the first closed block: one call, not a repetition loop", async () => {
+    const res = await streamResponse(
+      sse([
+        delta("Let me read it.\n\n"),
+        ...READ.split("\n").map((line) => delta(`${line}\n`)),
+        // What the model went on to write, were it not stopped.
+        ...Array.from({ length: 40 }, () => delta(`${READ}\n`)),
+      ]),
+      () => undefined
+    );
+
+    expect(res.toolCalls).toEqual([
+      { name: "read", arguments: { file: "coupons.ts" } },
+    ]);
+    expect(res.degenerated).toBeUndefined();
+    expect(res.content.split("invoke name=").length - 1).toBe(1);
+  });
 });

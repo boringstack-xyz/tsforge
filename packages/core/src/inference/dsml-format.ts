@@ -88,3 +88,23 @@ export function salvageDsmlCalls(
 
   return calls;
 }
+
+const CALLS_CLOSED = new RegExp(`${CLOSE}(?:function_)?calls\\s*>\\s*$`, "u");
+
+/** How much of the tail to look at: the closing tag is short. */
+const TAIL_CHARS = 48;
+
+/**
+ * True when `content` ends with the closing tag of a leaked call block.
+ *
+ * That tag is where the turn ends. The server did not recognise the call, so
+ * it does not stop the model there, and the model — having "called a tool" —
+ * writes the same block again, and again, until the repetition guard ends the
+ * run as degenerated. Stopping the stream at the first closed block turns a
+ * dead run into an ordinary tool call.
+ */
+export function closesLeakedDsmlCalls(content: string): boolean {
+  return (
+    content.includes("DSML") && CALLS_CLOSED.test(content.slice(-TAIL_CHARS))
+  );
+}
