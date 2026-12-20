@@ -7,6 +7,7 @@ import type {
 import { healArgsJson } from "./heal-args";
 import { ModelRequestError } from "./inference.types";
 import { repairArgKeyBleed, salvageArgKeyCalls } from "./arg-key-format";
+import { salvageDsmlCalls } from "./dsml-format";
 import { isArray, isRecord } from "../lib/guards";
 import { TOOL_NAME } from "../agent";
 import { projectWriteArgsForWire } from "../loop/context-hygiene";
@@ -217,6 +218,7 @@ export function salvageToolCalls(content: string): IToolCall[] {
     ...salvageParamsBlockCalls(content),
     ...salvagePipeCalls(content),
     ...salvageArgKeyCalls(content, KNOWN_TOOLS),
+    ...salvageDsmlCalls(content, KNOWN_TOOLS),
   ]);
 }
 

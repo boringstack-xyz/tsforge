@@ -194,12 +194,15 @@ function appendOptInOracles(
  * prefer-const, curly, etc. are squashed without model turns.
  */
 export function buildCoreFix(): string {
+  // Through `bun`, like the gate's own lint stage. The bundled config imports
+  // TypeScript sources, which do not resolve under the `node` a bare .bin shim
+  // starts: eslint crashed, fixed nothing, and the `;` before prettier hid it.
   const lintFix =
-    `${shellQuote(ESLINT_BIN)} --no-config-lookup -c ${shellQuote(STRICT_CONFIG)} --fix .`.replace(
+    `bun ${shellQuote(ESLINT_BIN)} --no-config-lookup -c ${shellQuote(STRICT_CONFIG)} --fix .`.replace(
       /\s+/g,
       " "
     );
-  const format = `${shellQuote(PRETTIER_BIN)} --write .`;
+  const format = `bun ${shellQuote(PRETTIER_BIN)} --write .`;
 
   return `${lintFix} ; ${format}`;
 }

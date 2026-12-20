@@ -36,6 +36,7 @@ import {
   guardVeto,
   type IToolContext,
   resolveWritable,
+  scopeRejection,
 } from "./tool-context";
 import { formatHashHeader, HL_LINE_SEP } from "../../files/hashline-format";
 import { SessionSnapshotStore } from "../../files/hashline";
@@ -739,9 +740,22 @@ export async function runShell(
   // this closes the hole WITHOUT trapping it. /tmp + out-of-scope targets are fine.
   // Resolved through resolveWritable so the target is normalized first, exactly as
   // the edit tools do it.
-  const scopedWrite = shellWriteTargets(r.command)
-    .map((target) => resolveWritable(ctx, target))
-    .find((resolved) => resolved.writable);
+  const shellTargets = shellWriteTargets(r.command).map((target) =>
+    resolveWritable(ctx, target)
+  );
+  // A read-only context file (the task's own tests) must not be reachable
+  // through the shell when the edit tools refuse it.
+  const lockedWrite = shellTargets.find((resolved) => resolved.locked);
+
+  if (lockedWrite !== undefined) {
+    return reject(
+      ctx,
+      "run:shell-write",
+      scopeRejection(ctx, "run", lockedWrite)
+    );
+  }
+
+  const scopedWrite = shellTargets.find((resolved) => resolved.writable);
 
   if (scopedWrite !== undefined) {
     return reject(
@@ -950,11 +964,7 @@ export async function doEdit(
   edit.file = editTarget.path;
 
   if (!editTarget.writable) {
-    return reject(
-      ctx,
-      "edit",
-      `edit ${edit.file} REJECTED: out of scope. You may only edit/create: ${ctx.files.join(", ")} (or throwaway files under scratch/).`
-    );
+    return reject(ctx, "edit", scopeRejection(ctx, "edit", editTarget));
   }
 
   const pullBlock = conventionPullGate(edit.file, ctx);
@@ -1184,11 +1194,7 @@ export async function doCreate(
   create.file = createTarget.path;
 
   if (!createTarget.writable) {
-    return reject(
-      ctx,
-      "create",
-      `create ${create.file} REJECTED: out of scope. You may only edit/create: ${ctx.files.join(", ")} (or throwaway files under scratch/).`
-    );
+    return reject(ctx, "create", scopeRejection(ctx, "create", createTarget));
   }
 
   const pullBlock = conventionPullGate(create.file, ctx);

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createRateLimiter } from "./rate-limit";
 
 test("allows up to the limit per window, then blocks", () => {
-  let t = 0;
+  const t = 0;
   const rl = createRateLimiter(2, 1000, () => t);
 
   expect(rl.allow("a")).toBe(true);
@@ -22,7 +22,7 @@ test("frees capacity as hits leave the sliding window", () => {
 });
 
 test("tracks keys independently", () => {
-  let t = 0;
+  const t = 0;
   const rl = createRateLimiter(1, 1000, () => t);
 
   expect(rl.allow("a")).toBe(true);

@@ -378,6 +378,13 @@ async function runOne(
     const result = await runSpec(gatedSpec, runDir, provider, {
       onEvent,
       temperature: temp,
+      // No post-green agent review. Its findings are not part of a sweep's
+      // result, and a run directory sits INSIDE this repository — so the review
+      // read the checkout's own branch diff, not the seed. On a feature branch
+      // that was a ~280k-token thinking session after every passing run: it
+      // turned one-minute runs into forty-minute ones and ran a local model
+      // server out of memory.
+      suppressReview: true,
       // Cap reasoning per call to trim turn time — A/B the sweet spot via env.
       ...(process.env.TSFORGE_THINKING_BUDGET === undefined
         ? {}

@@ -23,6 +23,7 @@ test("resolveWritable normalizes before scope-checking", () => {
       file,
       path: "src/x.ts",
       writable: true,
+      locked: false,
     });
   }
 });
@@ -34,6 +35,7 @@ test("resolveWritable refuses an out-of-scope path and one that escapes", () => 
   expect(resolveWritable(c, "./secret.ts")).toEqual({
     path: "secret.ts",
     writable: false,
+    locked: false,
   });
 
   // Escapes the workspace: never writable, however it is spelled.
@@ -54,6 +56,7 @@ test("resolveWritable treats a dotted-but-ordinary name as a normal file", () =>
       file,
       path: file,
       writable: true,
+      locked: false,
     });
   }
 });
