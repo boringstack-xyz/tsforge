@@ -101,7 +101,7 @@
     "zod": "^4.6.7"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.43.2",
+    "@astrojs/starlight": "^0.43.4",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.4.14",
     "mermaid": "^12.4.1",
