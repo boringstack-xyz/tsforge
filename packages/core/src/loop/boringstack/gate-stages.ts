@@ -15,6 +15,7 @@ import {
   checkRoutesServed,
   type SpecFetcher,
 } from "./openapi-routes";
+import { scanGlob } from "../../lib/fs";
 import { readHostPorts, hostPortOr } from "../../scaffold";
 import { toCamelCase } from "./case";
 import { runBoringstackGate } from "./gate";
@@ -355,9 +356,9 @@ export async function locateParseError(
     const root = join(cwd, app);
 
     try {
-      const glob = new Bun.Glob("{src,tests}/**/*.{ts,tsx}");
-
-      for await (const rel of glob.scan({ cwd: root })) {
+      for await (const rel of scanGlob("{src,tests}/**/*.{ts,tsx}", {
+        cwd: root,
+      })) {
         const file = `${app}/${rel}`;
 
         if (!isRewritable(file)) {

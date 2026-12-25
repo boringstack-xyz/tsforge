@@ -157,6 +157,7 @@ import {
 import { setMcpDiagnosticSink } from "../mcp";
 import { trace } from "../lib/trace";
 import { divertStrayConsole } from "./stray-console";
+import { surviveStrayRejections } from "./stray-rejection";
 import { TerminalGuard } from "./terminal-guard";
 import { saveUserSetting } from "../config/user-settings";
 import {
@@ -3271,6 +3272,11 @@ export async function repl(args: ICliArgs): Promise<number> {
 
   quietStrayConsole();
 
+  const stopSurviving = surviveStrayRejections((message, reason) => {
+    trace("unhandledRejection", reason);
+    echo(`\n⚠ background task failed: ${message}\n`);
+  });
+
   // Wipe the visible terminal. Pane console: clear scrollback + repaint. Pipes:
   // plain CSI wipe.
   const clearScreen = (): void => {
@@ -3857,9 +3863,15 @@ export async function repl(args: ICliArgs): Promise<number> {
       // for the cursor — the cause of the earlier display corruption.
       let completionFiles: readonly string[] = [];
 
-      void listWorkspaceFiles(args.dir).then((files) => {
-        completionFiles = files;
-      });
+      listWorkspaceFiles(args.dir).then(
+        (files) => {
+          completionFiles = files;
+        },
+        (err: unknown) => {
+          // `@` completion is a convenience: without the list it offers nothing.
+          trace("listWorkspaceFiles", err);
+        }
+      );
 
       const editorCompletion = {
         items: (query: string) => {
@@ -4251,6 +4263,7 @@ export async function repl(args: ICliArgs): Promise<number> {
   outputRouter.setParentSink(null); // later/headless writes go straight to stdout again
   // Flush any debounced save — the exit path must never lose --continue state.
   await persistNow();
+  stopSurviving();
 
   return exitCode;
 }

@@ -1,8 +1,8 @@
 import { join, dirname } from "node:path";
 import { rm, stat, rename, mkdir, unlink } from "node:fs/promises";
-import { Glob } from "bun";
 import type { IFileView } from "./fs.types";
 import { runArgvCommand } from "./process";
+import { scanGlob } from "./scan-glob";
 
 /** True when the file exists on disk (the one place this check lives). */
 export function fileExists(cwd: string, path: string): Promise<boolean> {
@@ -94,7 +94,10 @@ async function expandGlob(
 ): Promise<string[]> {
   const found: string[] = [];
 
-  for await (const rel of new Glob(pattern).scan({ cwd, onlyFiles: true })) {
+  for await (const rel of scanGlob(pattern, {
+    cwd,
+    prune: (name) => IGNORE_SEGMENTS.has(name),
+  })) {
     if (!skip(rel)) {
       found.push(rel);
     }

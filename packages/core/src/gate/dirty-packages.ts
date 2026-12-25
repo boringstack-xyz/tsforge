@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { statSync } from "node:fs";
-import { runArgvCommand } from "../lib/fs";
+import { runArgvCommand, scanGlob } from "../lib/fs";
 
 /**
  * Git-backed dirty-package detection for the workspace-container gate.
@@ -78,10 +78,12 @@ export async function captureDirtyBaseline(
 /** Mtime fallback for a non-git child: true when any watched file changed
  *  after `sinceMs` (early exit), or the scan hit the cap (fail closed). */
 async function mtimeDirty(child: string, sinceMs: number): Promise<boolean> {
-  const glob = new Bun.Glob(FALLBACK_GLOB);
   let seen = 0;
 
-  for await (const path of glob.scan({ cwd: child, onlyFiles: true })) {
+  for await (const path of scanGlob(FALLBACK_GLOB, {
+    cwd: child,
+    prune: (name) => name === "node_modules",
+  })) {
     if (path.includes("node_modules") || path.startsWith(".")) {
       continue;
     }

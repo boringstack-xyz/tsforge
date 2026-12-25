@@ -13,6 +13,7 @@
 import { stat } from "node:fs/promises";
 import { join, isAbsolute, relative } from "node:path";
 
+import { scanGlob } from "../lib/fs";
 import { isInScope } from "../lib/scope";
 import { flags } from "../config";
 
@@ -188,7 +189,7 @@ async function resolveCandidates(
         continue;
       }
 
-      for await (const match of new Bun.Glob(`**/${base}`).scan({
+      for await (const match of scanGlob(`**/${base}`, {
         cwd: srcDir,
       })) {
         found.push(join("src", match));

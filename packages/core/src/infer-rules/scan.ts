@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { existsSync } from "node:fs";
-import { Glob } from "bun";
+import { scanGlob } from "../lib/fs";
 import ts from "typescript";
 import { detectStack } from "../stack-detection";
 import { resolveConventions } from "./conventions";
@@ -129,16 +129,16 @@ export async function scanRepo(cwd: string): Promise<IScanReport> {
   let enumFiles = 0;
   let filesScanned = 0;
 
-  // Collect + SORT before sampling: `Glob.scan` yields in filesystem order,
-  // which isn't stable across machines/runs, so at/above the MAX_FILES cap the
+  // Collect + SORT before sampling: the scan yields level by
+  // level, not in one lexical order, so at/above the MAX_FILES cap the
   // recommendation depended on WHICH files were seen (a large repo could infer
   // different rules run-to-run). A lexical sort makes the sampled set — and thus
   // the inferred conventions — deterministic.
   const all: string[] = [];
 
-  for await (const rel of new Glob("**/*.{ts,tsx}").scan({
+  for await (const rel of scanGlob("**/*.{ts,tsx}", {
     cwd,
-    onlyFiles: true,
+    prune: (name) => IGNORE.has(name),
   })) {
     all.push(rel);
   }

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { isRecord } from "../lib/guards";
+import { scanGlob } from "../lib/fs";
 import { trace } from "../lib/trace";
 import { isWorkspaceContainer } from "./workspace-root";
 
@@ -185,9 +186,12 @@ export async function discoverTestCommand(cwd: string): Promise<string | null> {
 /** True when the project has at least one *.test.* / *.spec.* file (outside
  *  node_modules) — the signal that a bare `bun test` has something to run. */
 async function hasTestFiles(cwd: string): Promise<boolean> {
-  const glob = new Bun.Glob(`**/*.{test,spec}.{${TEST_EXTS.join(",")}}`);
+  const pattern = `**/*.{test,spec}.{${TEST_EXTS.join(",")}}`;
 
-  for await (const path of glob.scan({ cwd, onlyFiles: true })) {
+  for await (const path of scanGlob(pattern, {
+    cwd,
+    prune: (name) => name === "node_modules",
+  })) {
     if (!path.includes("node_modules")) {
       return true;
     }
