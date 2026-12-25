@@ -9,6 +9,7 @@
  */
 import { join, relative } from "node:path";
 import { loadMap } from "../../codebase";
+import { scanGlob } from "../../lib/fs";
 import type { ErrorSet } from "../../validate";
 import { ruleDoc } from "./rule-docs";
 
@@ -108,7 +109,10 @@ async function findViaGlobScan(
   for (const glob of fileGlobs) {
     let seen = 0;
 
-    for await (const rel of new Bun.Glob(glob).scan({ cwd })) {
+    for await (const rel of scanGlob(glob, {
+      cwd,
+      prune: (name) => name === "node_modules",
+    })) {
       const norm = rel.replaceAll("\\", "/");
 
       if (isExcludedPath(norm)) {
